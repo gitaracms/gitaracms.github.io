@@ -82,3 +82,42 @@ export function mountFields(root,fields){
     draw();
   }
 }
+
+export function collectFields(container, fields, base) {
+  const values = { ...(base && typeof base === 'object' ? base : {}) };
+  container.querySelectorAll('[data-field]').forEach((el) => {
+    const key = el.dataset.field;
+    const field = fields.find((f) => f.key === key);
+    if (!field) return;
+    const raw = el.value;
+    if (el.hasAttribute('data-composite')) values[key]=JSON.parse(raw);
+    else if (field.type === 'tags') {
+      values[key] = String(raw).split(',').map((s) => s.trim()).filter(Boolean);
+    } else if (field.type === 'number') {
+      const trimmed = String(raw).trim();
+      if (!trimmed) values[key] = '';
+      else {
+        const num = Number(trimmed);
+        values[key] = Number.isFinite(num) ? num : trimmed;
+      }
+    } else if (field.type === 'image' || field.type === 'file') {
+      values[key] = String(raw).trim();
+    } else if (field.type === 'gallery') {
+      let arr = [];
+      try {
+        const parsed = JSON.parse(raw || '[]');
+        if (Array.isArray(parsed)) arr = parsed.map((v) => String(v)).filter(Boolean);
+      } catch { arr = []; }
+      values[key] = arr;
+    } else {
+      values[key] = raw;
+    }
+    // Missing optional controls must not create empty defaults on unrelated edits.
+    const v=values[key];
+    const empty=v==='' || v===false || (Array.isArray(v)&&!v.length);
+    if(empty && !Object.hasOwn(base??{},key))delete values[key];
+    else if(empty && base?.[key]===null)values[key]=null;
+  });
+  return values;
+}
+

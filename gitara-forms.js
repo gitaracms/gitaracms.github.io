@@ -116,7 +116,18 @@ export function quote(product,quantity,variant,extras=[]){
   if(!Number.isFinite(unit*q))throw Error('Harga belum tersedia. Hubungi pengelola.');
   return {name:[product.title,variant?.name,...extras.map(x=>x.name)].filter(Boolean).join(' / '),quantity:q,unit,total:unit*q,weight:q*amount(variant?.weight,amount(product.weight))};
 }
+export function orderOnly(field){
+  const options=String(field.options||'').toLowerCase().split(',').map(v=>v.trim());
+  return /^(metode (pesanan|pemesanan)|order (type|method))$/i.test(String(field.label).trim()) ||
+    (field.type==='select' && options.includes('dine-in') && options.some(v=>['delivery','takeaway'].includes(v)));
+}
 export function message(config,rows,fields,context={}){
+  if(context.reservation){
+    // Booking requests have their own summary, independent of the saved order template.
+    return [config.name?'Halo '+config.name+',':'Halo,','Permintaan reservasi',
+      context.branch?'Cabang: '+context.branch:'',
+      ...fields.map(([label,value])=>label+': '+value),context.url].filter(Boolean).join('\n');
+  }
   const format=n=>money(n,config.currency);
   const weight=sum(rows,'weight');
   const values={
@@ -247,10 +258,13 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
     });
     if(carts.length)cart.append(el('strong',(priced?'Total '+format(sum(carts,'total')):sum(carts,'quantity')+' item')+(sum(carts,'weight')?' · '+sum(carts,'weight')+' g':'')));
   };
+  const reservation=enabled&&config.reservation?labeled(panel,'Permintaan reservasi',el('input','',{type:'checkbox'})):null;
+  const orderControls=[];
   if(meta.source){
     const filter=labeled(panel,'Cari dari '+products.length+' item',el('input','',{type:'search',placeholder:'Nama, merek, kategori…'}));
     const grid=el('div');
     panel.append(grid);
+    orderControls.push(filter.parentNode,grid);
     const cards=products.map(product=>{
       const card=el('article'),variants=list(product.variants),extras=list(product.extras);
       grid.append(card);card.append(el('strong',product.title||'Tanpa judul'));
@@ -317,14 +331,13 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
     if(config.enabled)panel.append(el('small','Kontak untuk formulir belum tersedia.'));
     return;
   }
-  panel.append(form);form.append(el('strong',config.button||'Hubungi kami'),cart);
+  const heading=el('strong',config.button||'Hubungi kami');
+  panel.append(form);form.append(heading,cart);
   const branch=branches.length?labeled(form,'Cabang',choose(branches.map(b=>{
     const open=openNow(b);return b.name+(open===null?'':open?' · Buka':' · Tutup');
   }))):null;
-  const reservation=config.reservation?labeled(form,'Permintaan reservasi',el('input','',{type:'checkbox'})):null;
   const booking=el('div');booking.hidden=true;form.append(booking);
   const reserve=reservation?['Tanggal','Jam','Jumlah orang'].map((label,i)=>[label,labeled(booking,label,el('input','',{type:['date','time','number'][i],min:i===2?'1':'',disabled:true,required:true}))]):[];
-  if(reservation)reservation.onchange=()=>{booking.hidden=!reservation.checked;reserve.forEach(([,input])=>input.disabled=booking.hidden)};
   const inputs=list(config.fields).map(field=>{
     const input=field.type==='select'?choose([]):field.type==='textarea'?el('textarea'):el('input','',{type:['date','time','number'].includes(field.type)?field.type:'text'});
     if(field.type==='select'){
@@ -334,6 +347,20 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
     input.placeholder=field.placeholder||'';input.required=!!field.required;
     return [field.label,labeled(form,field.label+(field.required?' *':''),input)];
   });
+  if(reservation)reservation.onchange=()=>{
+    const active=reservation.checked;
+    invalidate();
+    heading.textContent=active?'Reservasi meja':config.button||'Hubungi kami';
+    booking.hidden=!active;
+    cart.hidden=active;
+    for(const node of orderControls)node.hidden=active;
+    for(const [,input] of reserve)input.disabled=!active;
+    inputs.forEach(([,input],i)=>{
+      if(!orderOnly(config.fields[i]))return;
+      input.disabled=active;
+      input.parentNode.hidden=active;
+    });
+  };
   if(suggestions.length&&inputs[0]?.[1].type==='text'){
     const picker=choose([]);
     picker.add(new Option('Pilih dari website…',''));
@@ -366,11 +393,11 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
     if(!picked){warning.textContent='Kontak belum tersedia untuk cabang ini.';return}
     const values=[...inputs,...reserve].filter(([,n])=>!n.disabled&&n.value.trim()).map(([label,n])=>[label,n.value.trim()]);
     const branchName=branches[branch?.selectedIndex]?.name||'';
-    if(reservation?.checked)values.unshift(['Permintaan','Reservasi']);
-    const text=message(config,carts,values,{priced,branch:branchName,url:location.origin+location.pathname});
+    const isBooking=!!reservation?.checked;
+    const text=message(config,isBooking?[]:carts,values,{reservation:isBooking,priced,branch:branchName,url:location.origin+location.pathname});
     const output=el('textarea','',{readOnly:true,value:text,'ariaLabel':'Isi pesan'});
     const direct=['WhatsApp','Email'].includes(picked.type);
-    const href=destination(picked,text,config.button||'Pertanyaan');
+    const href=destination(picked,text,isBooking?'Permintaan reservasi':config.button||'Pertanyaan');
     const auto=direct&&href.length<1900;
     const copy=button('Salin pesan',async()=>{
       try{await navigator.clipboard.writeText(text);copy.textContent='Tersalin'}

@@ -81,3 +81,24 @@ test('File fields and custom groups can opt out without changing the original sc
   assert.deepEqual(visibleData(schema,'profile',{name:'A',resume:'cv.pdf',links:[]}),{name:'A'});
   assert.throws(()=>resolveSchema({...schema,features:{resume:'false'}}),/true atau false/);
 });
+
+import {collectFields} from './studio-fields.js';
+import {orderOnly} from './gitara-forms.js';
+test('Booking ignores the existing order, totals, weight and order template',()=>{
+  const rows=[{name:'Menu',quantity:2,total:38000,weight:200}];
+  const cfg={name:'Demo',template:'Pesan menu\n{items}\nTotal: {total}\n{weight}'};
+  const result=message(cfg,rows,[['Jam','18:30']],{reservation:true,branch:'Jombang'});
+  assert.equal(result,'Halo Demo,\nPermintaan reservasi\nCabang: Jombang\nJam: 18:30');
+  assert.match(message(cfg,rows,[]),/38\.000/);
+  assert.equal(orderOnly({label:'Metode pesanan'}),true);
+  assert.equal(orderOnly({label:'Layanan',type:'select',options:'Takeaway, Dine-in'}),true);
+  assert.equal(orderOnly({label:'Pilihan meja',type:'select',options:'Indoor, Outdoor'}),false);
+});
+test('Single and list edits skip missing empty defaults while keeping explicit edits',()=>{
+  const base={category:'A',stock:8,active:true,notes:'clear',hidden:0,optional:null};
+  const values={category:'B',photos:'[]',link:'',sku:'',minimum:'""',status:'""',featured:'false',brand:'',weight:'""',specs:'[]',active:'false',notes:'',optional:'',price:'0'};
+  const fields=Object.keys(values).map(key=>({key,type:key==='photos'?'gallery':'text'}));
+  const controls=fields.map(({key})=>({dataset:{field:key},value:values[key],hasAttribute:()=>['active','featured','specs','minimum','status','weight','price'].includes(key)}));
+  assert.deepEqual(collectFields({querySelectorAll:()=>controls},fields,base),{...base,category:'B',active:false,notes:'',price:0});
+  assert.equal(base.category,'A');
+});

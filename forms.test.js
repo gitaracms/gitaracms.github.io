@@ -102,3 +102,35 @@ test('Single and list edits skip missing empty defaults while keeping explicit e
   assert.deepEqual(collectFields({querySelectorAll:()=>controls},fields,base),{...base,category:'B',active:false,notes:'',price:0});
   assert.equal(base.category,'A');
 });
+
+import {annualSaving,perKg} from './gitara-forms.js';
+test('Annual comparisons and price per kg handle discounts and missing values',()=>{
+  assert.equal(annualSaving(125000,1200000),20);
+  assert.equal(annualSaving(125000,''),0);
+  assert.equal(annualSaving(100,1500),0);
+  assert.equal(annualSaving(0,0),0);
+  const p={price:95000,weight:500,bulkMin:5,bulkPrice:80000};
+  assert.equal(perKg(quote(p,1)),190000);
+  assert.equal(perKg(quote(p,5)),160000);
+  assert.equal(perKg(quote(p,1,{weight:1000,price:150000})),150000);
+  assert.equal(perKg(quote({price:9000},1)),null);
+});
+test('New preset extensions are opt-in for existing schemas and respect individual flags',()=>{
+  for(const p of [...starters,customSite(['Agenda','Galeri'])]){
+    const {schema}=withFeatures(p);
+    assert.equal(p.schema.gitara.showcase,undefined);
+    const id=schema.gitara.showcase||schema.gitara.source;
+    assert.ok(id);
+    const col=schema.collections.find(c=>c.id===id);
+    assert.equal(new Set(col.fields.map(f=>f.key)).size,col.fields.length);
+    if(schema.gitara.showcase){
+      assert.equal(resolveSchema({...schema,features:{showcase:false}}).gitara.showcase,undefined);
+      assert.equal(resolveSchema({...schema,features:{[id]:false}}).gitara.showcase,undefined);
+    }
+    for(const key of Object.keys(schema.features).filter(k=>k.startsWith(id+'.'))){
+      const name=key.slice(id.length+1);
+      assert.ok(fields(schema,id).includes(name));
+      assert.ok(!fields({...schema,features:{[key]:false}},id).includes(name));
+    }
+  }
+});

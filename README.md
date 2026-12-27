@@ -532,3 +532,23 @@ Sumber aktif adalah branch `main` pada folder root. Jika memakai workflow `.gith
 - `Panduan lengkap (Jangan dihapus)/arsitektur-admin-portoupdater.md` — spesifikasi arsitektur dan alur panel admin.
 - `Panduan lengkap (Jangan dihapus)/panduan-create-porto-baru.md` — langkah membuat portofolio baru yang kompatibel.
 - `Panduan lengkap (Jangan dihapus)/panduan-migrasi-zero-ui-change.md` — migrasi website yang sudah ada tanpa mengubah tampilan.
+
+## Fitur tampilan per preset
+
+[Coba demo interaktif](https://gitaracms.github.io/forms-demo.html?v=cards3). Pilih jenis website dan buka simulasi untuk menguji pengaruh setiap sakelar. CLI dan Studio mengaktifkan opsi berikut pada inisialisasi baru. Data tampilan tetap dapat dibaca ketika formulir pengunjung dimatikan.
+
+| Preset | Sumber | Tampilan |
+|---|---|---|
+| Portfolio | projects | Peran dalam proyek, tahun, teknologi, tautan demo dan kode |
+| Landing Page | pricing | Paket dan persentase hemat jika harga tahunan lebih murah dari 12 bulan |
+| Company Profile | services | Harga mulai dan estimasi waktu pengerjaan |
+| Blog | articles | Ringkasan, isi artikel yang dapat dibuka dan estimasi baca 200 kata per menit |
+| Product Catalog | products | Harga efektif per kg dari berat dalam gram, varian, jumlah dan diskon |
+| Restaurant | menu | Daftar alergen yang diisi pemilik per menu |
+| Documentation | guides | Pencarian panduan, versi dan tombol salin kode |
+| Education | programs | Tanggal mulai, durasi, kuota publik dan tautan pendaftaran |
+| Custom | Koleksi pertama | Kartu konten dengan tautan tindakan HTTPS |
+
+Untuk situs lama, perbarui salinan `gitara-forms.js` dan gunakan `mountGitara`. Bandingkan skema situs dengan hasil inisialisasi baru di folder sementara. Gabungkan hanya field yang dibutuhkan. Untuk kartu konten, isi `gitara.showcase` dengan ID koleksi daftar, gunakan `features.showcase` dan `features.search` untuk menyalakan atau mematikan tampilan dan pencarian. Kartu menampilkan teks biasa. Jangan pilih koleksi yang sudah dirender sendiri bila tidak ingin tampil dua kali.
+
+Untuk katalog gunakan `features.perKg` bernilai `true`. Untuk restoran tambahkan field `allergens` bertipe `tags` pada menu. Field lain yang baru adalah `projects.role` dan `services.turnaround` bertipe `text`, `programs.startDate` bertipe `date`, serta `actionUrl` bertipe `url` untuk koleksi Custom. Semua data ini bersifat publik.

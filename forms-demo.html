@@ -24,7 +24,7 @@ a{color:#ffda60}header{display:flex;justify-content:space-between;align-items:ce
 <div id="widget"></div>
 <script type="module">
 import {starters} from './core/starters.js?v=public3';
-import {mountGitara,withFeatures,resolveSchema} from './gitara-forms.js?v=booking2';
+import {mountGitara,withFeatures,resolveSchema} from './gitara-forms.js?v=cards3';
 const presets=document.querySelector('#presets');
 const widget=document.querySelector('#widget');
 starters.forEach(p=>presets.add(new Option(p.label,p.id)));
@@ -34,7 +34,7 @@ function setup(){
   p=withFeatures(starters.find(x=>x.id===presets.value));
   const box=document.querySelector('#switches');
   box.replaceChildren();
-  const names={pricing:'Daftar paket',forms:'Formulir',contacts:'Kontak',price:'Harga',stock:'Stok',variants:'Varian',cart:'Keranjang',reservation:'Reservasi',whatsappOrder:'WhatsApp',emailOrder:'Email',extras:'Topping',weight:'Berat',search:'Pencarian',quota:'Kuota',resume:'CV'};
+  const names={showcase:'Kartu konten',perKg:'Harga per kg','projects.role':'Peran proyek','menu.allergens':'Alergen','programs.startDate':'Tanggal mulai','services.turnaround':'Estimasi pengerjaan','halaman.actionUrl':'Tautan tindakan',pricing:'Daftar paket',forms:'Formulir',contacts:'Kontak',price:'Harga',stock:'Stok',variants:'Varian',cart:'Keranjang',reservation:'Reservasi',whatsappOrder:'WhatsApp',emailOrder:'Email',extras:'Topping',weight:'Berat',search:'Pencarian',quota:'Kuota',resume:'CV'};
   for(const [key,on] of Object.entries(p.schema.features)){
     const label=document.createElement('label'),input=document.createElement('input');
     input.type='checkbox';input.checked=on;
@@ -58,9 +58,15 @@ async function draw(){
     {type:'Email',label:'Informasi',target:'demo@example.org'},
     {type:'Instagram',target:'https://example.org/'}]};
   const products=[{title:'Heiwa Growth',category:'Pakan koi',price:150000,stock:25,salePrice:135000,bulkMin:5,bulkPrice:120000,variants:[{name:'3 mm · 1 kg',weight:1000},{name:'5 mm · 1 kg',weight:1000}]},{title:'Heiwa Color',price:95000,stock:8,weight:500,category:'Pakan koi'}];
-  const menu=[{title:'Nasi goreng',price:15000,extras:[{name:'Telur',price:4000},{name:'Ayam',price:6000}]},{title:'Es teh',price:5000}];
+  const menu=[{title:'Nasi goreng',allergens:['Kedelai','Telur'],price:15000,extras:[{name:'Telur',price:4000},{name:'Ayam',price:6000}]},{title:'Es teh',price:5000}];
   const locations=[{name:'Surabaya'},{name:'Jombang'}];
-  await mountGitara(widget,{data:{schema:p.schema,config,products,menu,locations,pricing:[{title:'Pro',price:125000,annual:1250000}],services:[{title:'Desain website'}],articles:[{title:'Mengenal Gitara'}],programs:[{title:'Desain UI'}]}});
+  await mountGitara(widget,{data:{schema:p.schema,config,products,menu,locations,projects:[{title:'Ruang Baca',year:2026,role:'Desainer produk',tags:['Figma','React'],demo_url:'https://example.org/'}],
+    pricing:[{title:'Pro',price:125000,annual:1200000,benefits:['3 pengguna','Dukungan email']}],
+    services:[{title:'Desain website',turnaround:'7 hari kerja',price:1250000}],
+    articles:[{title:'Mengenal Gitara',author:'Tim Ruang',summary:'Menulis konten dari Studio',body:'Pilih website, buka menu Artikel, lalu simpan tulisanmu.'}],
+    programs:[{title:'Desain UI',duration:'8 minggu',quota:20,startDate:'2027-03-01',price:350000}],
+    guides:[{title:'Membuat proyek',version:'1.0',body:'Jalankan dari folder Gitara.',code:'node gitara.mjs init ../situs --preset portfolio'}],
+    halaman:[{title:'Agenda komunitas',description:'Diskusi desain setiap Sabtu',actionUrl:'https://example.org/'}]}});
   const root=widget.shadowRoot;
   const lock=()=>root.querySelectorAll('a[href]').forEach(a=>{a.removeAttribute('href');a.textContent+=' (demo)'});
   lock();

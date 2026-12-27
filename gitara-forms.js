@@ -14,7 +14,27 @@ export function withFeatures(preset){
   const keys=new Set(schema.collections.flatMap(c=>list(c.fields).map(fieldKey)));
   for(const key of ['price','stock','variants','cart','reservation','extras','resume','quota','weight'])
     if(keys.has(key))flags[key]=true;
-  if(schema.gitara?.source)flags.search=true;
+  const spec={
+    portfolio:['projects','role','Peran dalam proyek'],
+    landing:['pricing'],company:['services','turnaround','Estimasi pengerjaan'],
+    blog:['articles'],docs:['guides'],education:['programs','startDate','Tanggal mulai','date'],
+    custom:[schema.collections[0]?.id,'actionUrl','Tautan tindakan','url'],
+    restaurant:['menu','allergens','Alergen','tags'],catalog:['products']
+  }[copy.id];
+  if(spec){
+    const [id,key,label,type='text']=spec;
+    const col=schema.collections.find(c=>c.id===id);
+    if(col&&key&&!col.fields.some(f=>f.key===key)){
+      col.fields.push({key,label,type});
+    }
+    if(col&&key)flags[id+'.'+key]=true;
+    if(col&&!schema.gitara.source){
+      schema.gitara.showcase=id;
+      flags.showcase=true;
+    }
+    if(copy.id==='catalog')flags.perKg=true;
+    flags.search=true;
+  }
   schema.features={...flags,forms:true,contacts:true,whatsappOrder:true,emailOrder:true,...schema.features};
   return copy;
 }
@@ -59,6 +79,7 @@ export function resolveSchema(schema){
   const out={...schema,collections};
   if(!meta)return out;
   out.gitara={...meta};
+  if(!has(meta.showcase)||!active('showcase'))delete out.gitara.showcase;
   if(!has(meta.source))out.gitara.source='';
   if(!has(meta.choices))delete out.gitara.choices;
   const config=collections.find(c=>collectionKey(c)==='gitara');
@@ -186,7 +207,74 @@ function choose(names){
   names.forEach((name,i)=>select.add(new Option(name,String(i))));
   return select;
 }
+export function annualSaving(monthly,annual){
+  if(!filled(monthly)||!filled(annual)||!(monthly>0)||!(annual>=0))return 0;
+  return Math.max(0,Math.round((1-annual/(monthly*12))*100));
+}
+export function perKg(line){
+  return line.weight>0?line.total*1000/line.weight:null;
+}
+function plain(value){
+  const template=el('template');
+  template.innerHTML=String(value??'');
+  return template.content.textContent.trim();
+}
+function renderShowcase(panel,col,rows,format,searchable){
+  if(!rows.length)return;
+  panel.append(el('strong',col.label));
+  const filter=searchable?labeled(panel,'Cari konten',el('input','',{type:'search',placeholder:'Kata kunci…'})):null;
+  const empty=el('small','Tidak ada hasil.',{hidden:true});
+  const cards=rows.map(item=>{
+    const card=el('article');
+    const note=text=>{if(filled(text))card.append(el('small',text))};
+    card.append(el('strong',item.title||'Tanpa judul'));
+    note([item.category,item.year,item.role,item.author,item.date,item.version,item.language].filter(Boolean).join(' · '));
+    const body=plain(item.body);
+    const summary=plain(item.summary||item.description);
+    if(summary)card.append(el('span',summary));
+    if(body){
+      const detail=el('details');
+      const minutes=Math.max(1,Math.ceil(body.split(/\s+/).length/200));
+      detail.append(el('summary',col.id==='articles'?'Baca artikel · ±'+minutes+' menit':'Buka panduan'),el('div',body));
+      card.append(detail);
+    }
+    if(col.id==='pricing'){
+      if(filled(item.price))note(format(item.price)+' / bulan');
+      if(filled(item.annual))note(format(item.annual)+' / tahun');
+      const pct=annualSaving(item.price,item.annual);
+      if(pct)note('Hemat '+pct+'% per tahun');
+      note(list(item.benefits).join(' · '));
+    }else if(filled(item.price))note((col.id==='services'?'Mulai ':'')+format(item.price));
+    note(list(item.tags).join(' · '));
+    if(item.turnaround)note('Estimasi pengerjaan: '+item.turnaround);
+    if(item.duration)note('Durasi: '+item.duration);
+    if(item.startDate)note('Mulai: '+item.startDate);
+    if(filled(item.quota))note('Kuota: '+item.quota+' peserta');
+    if(item.code){
+      const code=el('code',item.code);
+      const copy=button('Salin kode',async()=>{
+        try{await navigator.clipboard.writeText(code.textContent);copy.textContent='Tersalin'}
+        catch{copy.textContent='Pilih dan salin kode secara manual'}
+      });
+      card.append(code,copy);
+    }
+    for(const [key,label] of [['demo_url','Lihat demo'],['repo','Kode sumber'],['link',col.id==='programs'?'Pendaftaran':'Selengkapnya'],['actionUrl','Buka tautan']]){
+      const href=destination({target:item[key]});
+      if(href)card.append(anchor(label,href));
+    }
+    panel.append(card);
+    return {card,text:card.textContent.toLowerCase()};
+  });
+  panel.append(empty);
+  if(filter)filter.oninput=()=>{
+    for(const {card,text} of cards)card.hidden=!text.includes(filter.value.trim().toLowerCase());
+    empty.hidden=cards.some(({card})=>!card.hidden);
+  };
+}
+
 const css=`
+code,details div{white-space:pre-wrap;overflow-wrap:anywhere}
+summary{cursor:pointer}
 :host{display:block;color:inherit;font:inherit}
 *{box-sizing:border-box}
 section,form,article,div,label{display:grid;gap:.8rem;min-width:0}
@@ -228,7 +316,8 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
   const root=host.shadowRoot||host.attachShadow({mode:'open'});
   const panel=el('section');
   root.replaceChildren(el('style',css),panel);
-  if(managed&&!settings&&!source){root.replaceChildren();return}
+  const showcase=managed&&meta.showcase?schema.collections.find(c=>collectionKey(c)===meta.showcase):null;
+  if(managed&&!settings&&!source&&!showcase){root.replaceChildren();return}
   const channels=list(config.channels).filter(c=>destination(c)).sort((a,b)=>Number(!!b.primary)-Number(!!a.primary));
   const name=c=>[c.icon,c.label||c.type].filter(Boolean).join(' ');
   const social=el('nav');
@@ -237,7 +326,8 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
   if(channels.length)panel.append(social);
   const products=meta.source?await get(meta.source):[];
   const branches=(!managed||config.enabled)&&(meta.preset==='restaurant'||config.branches)?await get('locations'):[];
-  const suggestions=meta.choices&&config.enabled?await get(meta.choices):[];
+  const rows=showcase?await get(meta.showcase):[];
+  const suggestions=meta.choices&&config.enabled?(meta.choices===meta.showcase?rows:await get(meta.choices)):[];
   const carts=[];
   const form=el('form','',{autocomplete:'off'});
   form.onsubmit=e=>e.preventDefault();
@@ -247,6 +337,7 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
   const enabled=!!config.enabled&&(choices.length>0||hasBranch);
   const cart=el('div'),warning=el('output'),review=el('div');
   const format=n=>money(n,config.currency);
+  if(showcase)renderShowcase(panel,showcase,rows,format,raw.features.search!==false);
   const invalidate=()=>{review.replaceChildren();warning.textContent=''};
   form.addEventListener('input',e=>{if(!review.contains(e.target))invalidate()});
   const redraw=()=>{
@@ -280,6 +371,7 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
       description.innerHTML=String(product.description||'');
       if(product.description)card.append(el('span',description.content.textContent));
       for(const x of list(product.specs))card.append(el('small',x.label+' · '+x.value));
+      if(list(product.allergens).length)card.append(el('small','Alergen: '+product.allergens.join(', ')));
       const variant=variants.length?labeled(card,'Varian',choose(variants.map(v=>v.name))):null;
       const ticks=extras.map(x=>labeled(card,x.name+(priced&&filled(x.price)?' + '+format(amount(x.price)):''),el('input','',{type:'checkbox'})));
       const quantity=labeled(card,'Jumlah',el('input','',{type:'number',min:String(minimum(product.minimum)),value:String(minimum(product.minimum)),step:'1'}));
@@ -308,7 +400,12 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
       const refresh=()=>{
         const stock=current()?.stock;
         status.textContent=[product.category,product.status,filled(stock??'')?'Stok varian '+stock:'',filled(product.stock)?'Stok '+product.stock:'',priced&&filled(product.salePrice)?'Promo '+format(product.salePrice):'',priced&&filled(product.bulkPrice)?'Grosir mulai '+minimum(product.bulkMin)+' unit':''].filter(Boolean).join(' · ');
-        try{const q=line(quantity.value);subtotal.textContent=priced?format(q.unit)+' × '+q.quantity+' = '+format(q.total):'';add.disabled=false}
+        try{
+          const q=line(quantity.value);
+          const unit=priced&&raw.features?.perKg===true?perKg(q):null;
+          subtotal.textContent=priced?format(q.unit)+' × '+q.quantity+' = '+format(q.total)+(unit===null?'':' · '+format(unit)+' / kg'):'';
+          add.disabled=false;
+        }
         catch(e){subtotal.textContent=e.message;add.disabled=true}
       };
       if(!enabled&&managed){

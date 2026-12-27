@@ -111,7 +111,8 @@
   const LOG_MAX = 200;
 
   import { starters, initialize, customSite as customPreset } from './core/starters.js?v=public3';
-  import {extendedTypes,mountFields} from './studio-fields.js';
+  import {extendedTypes,mountFields} from './studio-fields.js?v=sync1';
+  import {resolveSchema,withFeatures} from './gitara-forms.js?v=sync1';
 
   const state = {
     workspaces: [],
@@ -960,6 +961,7 @@
   }
   const FIELD_TYPES = [...extendedTypes,'markdown','richtext','text', 'textarea', 'image', 'file', 'gallery', 'url', 'tags', 'number'];
   function normalizeSchema(raw) {
+    raw=resolveSchema(raw);
     const cols = Array.isArray(raw && raw.collections) ? raw.collections : [];
     const used = new Set();
     const collections = [];
@@ -978,6 +980,7 @@
         const folder = String(f.folder ?? '').trim().replace(/^\.?\/+|\/+$/g, '');
         const accept = String(f.accept ?? '').trim();
         const field = { key: fkey, label: String(f.label ?? fkey), type };
+        if (Array.isArray(f.excluded)) field.excluded=f.excluded;
         if (Array.isArray(f.options)) field.options=f.options;
         if(type==='repeater')field.fields=Array.isArray(f.fields)?f.fields.filter(x=>x && typeof x.key==='string' && !['__proto__','prototype','constructor'].includes(x.key)):[];
         if (folder) field.folder = folder;
@@ -2235,7 +2238,7 @@
     setButtonBusy(btn, true, 'Menginisialisasi...');
     log('Inisialisasi struktur CMS dimulai...', 'step');
     try {
-      const preset = selectedStarter();
+      const preset = withFeatures(selectedStarter());
       $('custom-names').disabled = true;
       $('starter').disabled = true;
       await initialize(state.cms, preset);

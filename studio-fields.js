@@ -59,12 +59,15 @@ export function mountFields(root,fields){
         b.onclick=()=>{fn();change(value);draw()};
         host.append(b);
       };
-      value.forEach((row,i)=>{
+      const indices=value.map((row,i)=>i).filter(i=>!field.excluded?.includes(value[i].type));
+      const swap=(i,j)=>{[value[i],value[j]]=[value[j],value[i]]};
+      indices.forEach((i,position)=>{
+        const row=value[i];
         const card=element('div','repeat-card');
         const head=element('div','repeat-head');
-        head.append(element('strong','',String(i+1)));
-        if(i)action(head,'Naik',()=>value.splice(i-1,0,...value.splice(i,1)));
-        if(i<value.length-1)action(head,'Turun',()=>value.splice(i+1,0,...value.splice(i,1)));
+        head.append(element('strong','',String(position+1)));
+        if(position)action(head,'Naik',()=>swap(i,indices[position-1]));
+        if(position<indices.length-1)action(head,'Turun',()=>swap(i,indices[position+1]));
         action(head,'Hapus',()=>value.splice(i,1));
         card.append(head);
         for(const sub of field.fields){

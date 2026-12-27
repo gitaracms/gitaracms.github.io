@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {withFeatures} from './gitara-forms.js';
 import {parseArgs} from 'node:util';
 import {mkdir,writeFile,readFile,lstat} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -19,6 +20,7 @@ async function main() {
     if (chosen.id!=='custom') throw Error('--collections hanya untuk custom.');
     chosen=customSite(values.collections.split(','));
   }
+  chosen=withFeatures(chosen);
   const root=resolve(target);
   const stat=async path=>lstat(path).catch(e=>{if(e.code!=='ENOENT') throw e;});
   const data=await stat(resolve(root,'data'));

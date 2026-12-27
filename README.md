@@ -47,6 +47,52 @@ node gitara.mjs init ../website --preset catalog --dry-run
 node gitara.mjs init ../website --preset catalog
 ```
 
+## Sinkronisasi fitur website dan Studio
+
+[Simulasikan perubahan menu dan formulir](https://gitaracms.github.io/forms-demo.html). Buka **Simulasi fitur website dan menu Studio**, lalu matikan Stok atau Keranjang. Demo hanya mengubah tampilan lokal.
+
+Studio dan CLI membuat properti `features` di tingkat teratas `data/schema.json` untuk situs baru. Preset menjadi titik awal. Sesuaikan kemampuan dengan frontend yang dipasang. Contoh bagian skema katalog berikut menyembunyikan stok di semua varian dan mengizinkan pesanan satu produk tanpa keranjang.
+
+```json
+{
+  "features": {
+    "products": true,
+    "stock": false,
+    "cart": false,
+    "price": true,
+    "variants": true,
+    "products.variants.weight": false,
+    "forms": true,
+    "whatsappOrder": true,
+    "emailOrder": false
+  }
+}
+```
+
+- Gunakan ID koleksi untuk menu, nama field untuk semua kemunculannya, atau jalur spesifik seperti `profile.resume`. Nilai `false` pada induk juga menyembunyikan turunannya. Fitur yang tidak dicantumkan mengikuti skema.
+- Untuk mengelompokkan beberapa field atau koleksi, tambahkan misalnya `"feature": "rekrutmen"` pada setiap definisi terkait, lalu atur `features.rekrutmen`.
+- `forms` menentukan dukungan formulir. Pemilik tetap perlu mengaktifkannya di Studio dan menyiapkan tujuan. `cart: false` memberi pilihan pesanan tunggal. `price: false` menyembunyikan harga, promo harga dan total. `whatsappOrder: false` menonaktifkan kanal WhatsApp termasuk nomor cabang di widget.
+- Simpan skema di branch yang dibaca Studio, hubungkan ulang workspace dan muat ulang website setelah deploy. Field tersembunyi tetap berada di JSON publik. Gunakan hanya untuk konten publik.
+- Situs lama tanpa `features` tetap memakai alur semula. Untuk ikut sinkronisasi, perbarui salinan `gitara-forms.js` dan tambahkan `features` pada skema yang ada. Periksa dulu field yang digunakan frontend. Saat aktif, modul hanya meneruskan data yang dideklarasikan di skema.
+
+Widget `mountGitara` menerapkan aturan ini otomatis. Untuk komponen buatan sendiri, baca skema yang sama dan render hanya data aktif. Contoh untuk halaman di root situs:
+
+```js
+import { resolveSchema, visibleData } from './gitara-forms.js'
+const schema = await fetch('./data/schema.json').then(r => r.json())
+const products = resolveSchema(schema).collections.find(c => c.id === 'products')
+if (products) {
+  const rows = await fetch(products.file).then(r => r.json())
+  for (const item of visibleData(schema, 'products', rows)) {
+    const entry = document.createElement('p')
+    entry.textContent = [item.title, item.stock == null ? '' : 'Stok ' + item.stock].filter(Boolean).join(' · ')
+    document.body.append(entry)
+  }
+}
+```
+
+Gitara membaca deklarasi di repo. Menghapus elemen HTML manual tidak memperbarui skema. Flag aktif hanya mengizinkan fitur yang sudah didefinisikan dan diimplementasikan.
+
 ## Kontak dan formulir publik
 
 Buka **Kontak & Formulir** di Studio. Tambahkan kontak publik, pilih tujuan utama, sesuaikan kolom dan aktifkan formulir. Untuk WhatsApp gunakan nomor internasional seperti 62812… . Atur template dengan `{store_name}`, `{items}`, `{total}`, `{weight}`, `{branch}`, `{fields}`, `{notes}` dan `{product_url}`. Simpan perubahan.

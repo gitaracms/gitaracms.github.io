@@ -14,16 +14,45 @@ a{color:#ffda60}header{display:flex;justify-content:space-between;align-items:ce
 <h1>Coba formulir pengunjung</h1>
 <p>Pilih preset, isi data contoh, lalu periksa pesan. Demo ini tidak mengirim pesanan. Tautan keluar dinonaktifkan dan mengganti preset akan mengosongkan formulir.</p>
 <label>Jenis website<select id="presets"></select></label>
+<details style="margin:0 0 20px">
+<summary style="cursor:pointer">Simulasi fitur website dan menu Studio</summary>
+<p>Ubah fitur untuk melihat dampaknya di kedua tampilan. Setiap perubahan mengosongkan formulir demo.</p>
+<div id="switches" style="display:flex;gap:12px;flex-wrap:wrap"></div>
+<h2 style="font-size:1rem">Menu Studio</h2>
+<div id="studioMenus"></div>
+</details>
 <div id="widget"></div>
 <script type="module">
 import {starters} from './core/starters.js?v=public3';
-import {mountGitara} from './gitara-forms.js';
+import {mountGitara,withFeatures,resolveSchema} from './gitara-forms.js?v=sync1';
 const presets=document.querySelector('#presets');
 const widget=document.querySelector('#widget');
 starters.forEach(p=>presets.add(new Option(p.label,p.id)));
 presets.value='catalog';
+let p;
+function setup(){
+  p=withFeatures(starters.find(x=>x.id===presets.value));
+  const box=document.querySelector('#switches');
+  box.replaceChildren();
+  const names={pricing:'Daftar paket',forms:'Formulir',contacts:'Kontak',price:'Harga',stock:'Stok',variants:'Varian',cart:'Keranjang',reservation:'Reservasi',whatsappOrder:'WhatsApp',emailOrder:'Email',extras:'Topping',weight:'Berat',search:'Pencarian',quota:'Kuota',resume:'CV'};
+  for(const [key,on] of Object.entries(p.schema.features)){
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';input.checked=on;
+    input.onchange=()=>{p.schema.features[key]=input.checked;draw()};
+    label.append(input,' '+(names[key]||p.schema.collections.find(c=>c.id===key)?.label||key));
+    box.append(label);
+  }
+  draw();
+}
 async function draw(){
-  const p=starters.find(x=>x.id===presets.value);
+  const menuBox=document.querySelector('#studioMenus');
+  menuBox.replaceChildren();
+  for(const col of resolveSchema(p.schema).collections){
+    const detail=document.createElement('details'),title=document.createElement('summary');
+    title.textContent=col.label;title.style.cursor='pointer';
+    detail.append(title,col.fields.map(f=>f.label).join(' · '));menuBox.append(detail);
+  }
+  if(!menuBox.children.length)menuBox.textContent='Semua menu dinonaktifkan.';
   const config={...p.data.at(-1),name:'Ruang Contoh',enabled:true,reservation:p.id==='restaurant',channels:[
     {type:'WhatsApp',label:'Admin',target:'12025550123'},
     {type:'Email',label:'Informasi',target:'demo@example.org'},
@@ -35,10 +64,10 @@ async function draw(){
   const root=widget.shadowRoot;
   const lock=()=>root.querySelectorAll('a[href]').forEach(a=>{a.removeAttribute('href');a.textContent+=' (demo)'});
   lock();
-  root.querySelector("form").addEventListener("submit",lock);
+  root.querySelector("form")?.addEventListener("submit",lock);
 }
-presets.onchange=draw;
-draw();
+presets.onchange=setup;
+setup();
 </script>
 </body>
 </html>

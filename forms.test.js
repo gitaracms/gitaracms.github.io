@@ -39,3 +39,45 @@ test('Hours cross midnight and catalog filters ignore case',()=>{
   assert.equal(openNow(loc,new Date('2026-01-05T19:30:00Z')),false);
   assert.equal(search([{title:'Pakan Koi'}],'KOI').length,1);
 });
+
+import {resolveSchema,visibleData,withFeatures} from './gitara-forms.js';
+const getSchema=(id,flags)=>({...starters.find(p=>p.id===id).schema,features:flags});
+const fields=(schema,id)=>resolveSchema(schema).collections.find(c=>c.id===id)?.fields.map(f=>f.key)??[];
+test('Legacy schemas stay intact. New sites can toggle any collection independently',()=>{
+  for(const p of starters){
+    assert.equal(resolveSchema(p.schema),p.schema);
+    const {schema}=withFeatures(p);
+    assert.deepEqual(resolveSchema(schema).collections.map(c=>c.id),p.schema.collections.map(c=>c.id));
+    for(const col of schema.collections){
+      const switched={...schema,features:{...schema.features,[col.id]:false}};
+      assert.deepEqual(fields(switched,col.id),[]);
+      assert.equal(visibleData(switched,col.id,[]),undefined);
+      assert.ok(fields(schema,col.id).length);
+    }
+  }
+});
+test('Filtering stock, bulk and nested fields leaves stored data intact',()=>{
+  const schema=getSchema('catalog',{stock:false,price:false,'products.variants.weight':false,cart:false});
+  const data=[{title:'A',stock:1,price:100,bulkPrice:50,variants:[{name:'M',price:80,weight:5,stock:0}]}];
+  assert.deepEqual(visibleData(schema,'products',data),[{title:'A',variants:[{name:'M'}]}]);
+  assert.equal(data[0].variants[0].stock,0);
+  assert.ok(!fields(schema,'gitara').includes('cart'));
+  assert.equal(resolveSchema(getSchema('catalog',{products:false})).gitara.source,'');
+  assert.ok(!fields(getSchema('catalog',{products:false}),'gitara').includes('cart'));
+});
+test('Disabled contacts, form and reservation cannot be restored by saved values',()=>{
+  const cfg={enabled:true,cart:true,reservation:true,channels:[{type:'WhatsApp',target:'62812345678'},{type:'Email',target:'a@example.org'}]};
+  const schema=getSchema('restaurant',{reservation:false,whatsappOrder:false});
+  const shown=visibleData(schema,'gitara',cfg);
+  assert.equal(shown.reservation,undefined);
+  assert.deepEqual(shown.channels,[cfg.channels[1]]);
+  assert.ok(!fields(schema,'locations').includes('whatsapp'));
+  assert.equal(visibleData(getSchema('restaurant',{forms:false}),'gitara',cfg).enabled,undefined);
+  assert.equal(visibleData(getSchema('catalog',{contacts:false}),'gitara',cfg).channels,undefined);
+});
+test('File fields and custom groups can opt out without changing the original schema',()=>{
+  const schema=structuredClone(getSchema('portfolio',{resume:false,network:false}));
+  schema.collections.find(c=>c.id==='profile').fields.find(f=>f.key==='links').feature='network';
+  assert.deepEqual(visibleData(schema,'profile',{name:'A',resume:'cv.pdf',links:[]}),{name:'A'});
+  assert.throws(()=>resolveSchema({...schema,features:{resume:'false'}}),/true atau false/);
+});

@@ -2,7 +2,7 @@
 import {parseArgs} from 'node:util';
 import {mkdir,writeFile,readFile,lstat} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {starters,customPreset,initialize} from './core/starters.js';
+import {starters,customSite,initialize} from './core/starters.js';
 
 async function main() {
   const {values,positionals:[command,target='.',...extra]} = parseArgs({
@@ -17,12 +17,13 @@ async function main() {
   if (command!=='init'||extra.length||!chosen) throw Error('Gunakan gitara list untuk melihat pilihan.');
   if (values.collections!==undefined) {
     if (chosen.id!=='custom') throw Error('--collections hanya untuk custom.');
-    chosen=customPreset(values.collections.split(','));
+    chosen=customSite(values.collections.split(','));
   }
   const root=resolve(target);
   const stat=async path=>lstat(path).catch(e=>{if(e.code!=='ENOENT') throw e;});
   const data=await stat(resolve(root,'data'));
   if (data && !data.isDirectory()) throw Error('data harus berupa direktori asli.');
+
   const shaCache=new Map();
   await initialize({
     shaCache,
@@ -40,5 +41,13 @@ async function main() {
       await writeFile(resolve(root,path),JSON.stringify(value,null,2)+'\n',{flag:'wx'});
     }
   },chosen);
+  for(const file of ['gitara-forms.js','gitara-display.js','DISPLAY-LICENSES.txt']){
+    const helper=resolve(root,file);
+    if(!await stat(helper)){
+      console.log('+',helper);
+      if(!values['dry-run']) await writeFile(helper,await readFile(new URL(file,import.meta.url)),{flag:'wx'});
+    }else console.log('Pertahankan',helper);
+  }
+  console.log('Pasang mountGitara di frontend. Panduan: https://gitaracms.github.io/panduan.html#forms');
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<title>Demo formulir · Gitara Studio</title>
+<style>
+:root{color-scheme:dark}body{margin:0 auto;max-width:690px;padding:22px 5% 60px;background:#131416;color:#f5f4ef;font:16px/1.5 system-ui}
+a{color:#ffda60}header{display:flex;justify-content:space-between;align-items:center;gap:10px}h1{letter-spacing:-.04em;margin:32px 0 0;line-height:1.2}p{color:#bbc0c7}select{display:block;font:inherit;width:100%;padding:10px;border-radius:8px;margin:6px 0 20px;background:#24272a;color:inherit}#widget{display:block;padding:18px;background:#1d1f22;border-radius:16px}strong{color:#ffda60}
+</style>
+</head>
+<body>
+<header><strong>Gitara Studio</strong><a href="./panduan.html#forms">Panduan formulir</a></header>
+<h1>Coba formulir pengunjung</h1>
+<p>Pilih preset, isi data contoh, lalu periksa pesan. Demo ini tidak mengirim pesanan. Tautan keluar dinonaktifkan dan mengganti preset akan mengosongkan formulir.</p>
+<label>Jenis website<select id="presets"></select></label>
+<div id="widget"></div>
+<script type="module">
+import {starters} from './core/starters.js?v=public3';
+import {mountGitara} from './gitara-forms.js';
+const presets=document.querySelector('#presets');
+const widget=document.querySelector('#widget');
+starters.forEach(p=>presets.add(new Option(p.label,p.id)));
+presets.value='catalog';
+async function draw(){
+  const p=starters.find(x=>x.id===presets.value);
+  const config={...p.data.at(-1),name:'Ruang Contoh',enabled:true,reservation:p.id==='restaurant',channels:[
+    {type:'WhatsApp',label:'Admin',target:'12025550123'},
+    {type:'Email',label:'Informasi',target:'demo@example.org'},
+    {type:'Instagram',target:'https://example.org/'}]};
+  const products=[{title:'Heiwa Growth',category:'Pakan koi',price:150000,stock:25,salePrice:135000,bulkMin:5,bulkPrice:120000,variants:[{name:'3 mm · 1 kg',weight:1000},{name:'5 mm · 1 kg',weight:1000}]},{title:'Heiwa Color',price:95000,stock:8,weight:500,category:'Pakan koi'}];
+  const menu=[{title:'Nasi goreng',price:15000,extras:[{name:'Telur',price:4000},{name:'Ayam',price:6000}]},{title:'Es teh',price:5000}];
+  const locations=[{name:'Surabaya'},{name:'Jombang'}];
+  await mountGitara(widget,{data:{schema:p.schema,config,products,menu,locations,pricing:[{title:'Pro',price:125000,annual:1250000}],services:[{title:'Desain website'}],articles:[{title:'Mengenal Gitara'}],programs:[{title:'Desain UI'}]}});
+  const root=widget.shadowRoot;
+  const lock=()=>root.querySelectorAll('a[href]').forEach(a=>{a.removeAttribute('href');a.textContent+=' (demo)'});
+  lock();
+  root.querySelector("form").addEventListener("submit",lock);
+}
+presets.onchange=draw;
+draw();
+</script>
+</body>
+</html>

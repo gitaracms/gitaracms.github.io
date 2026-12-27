@@ -201,3 +201,13 @@ textarea.input{resize:vertical;line-height:1.6}
 }
 @media(max-width:459px){body:not(.no-sites) .manual{width:36px;justify-content:center}body:not(.no-sites) .manual span,body:not(.no-sites) .manual svg{display:none}body:not(.no-sites) .manual:before{content:"?";border:1.5px solid currentColor;border-radius:50%;width:20px;line-height:17px;text-align:center;font-size:13px}.rail{padding-inline:14px}.record>div:last-child{justify-content:space-between}.record .btn{padding-inline:7px}.record .icon-btn{width:40px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.repeat-box{display:grid;gap:12px;min-width:0}
+.repeat-card{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));border:1px solid var(--edge);border-radius:12px;padding:14px;background:var(--bg)}
+.repeat-head{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.repeat-head strong{margin-right:auto;color:var(--accent)}
+.repeat-head button{padding:6px 10px;font-size:13px;min-height:38px}
+.repeat-label{display:grid;align-content:start;gap:6px;min-width:0;font-size:13px;color:var(--dim)}
+.repeat-label .input{color:var(--ink)}
+.gitara-check{display:block;width:24px;height:24px;accent-color:var(--accent)}
+.repeat-box>.btn{white-space:normal;overflow-wrap:anywhere}

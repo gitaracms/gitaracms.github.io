@@ -1,6 +1,6 @@
 # Gitara CMS
 
-[**Buka Gitara Studio**](https://gitaracms.github.io/) · [Panduan interaktif](https://gitaracms.github.io/panduan.html) · [Alur kerja](#alur-kerja)
+[**Buka Gitara Studio**](https://gitaracms.github.io/) · [Panduan interaktif](https://gitaracms.github.io/panduan.html) · [Demo 9 preset](https://gitaracms.github.io/forms-demo.html) · [Alur kerja](#alur-kerja)
 
 Kelola konten beberapa website dari satu panel. Gitara Studio membaca skema tiap repositori dan menyimpan perubahan sebagai commit di GitHub. Konten tetap berupa JSON atau Markdown di repo website.
 
@@ -39,15 +39,35 @@ Untuk repo tanpa `data/schema.json`, Studio menawarkan inisialisasi sebelum peng
 
 ## Framework dan CLI
 
-Gunakan Node.js 20 atau lebih baru. Paket npm berisi CLI, core, preset dan SDK preview. Panel Studio di-host terpisah. Pilih satu perintah inisialisasi untuk setiap situs baru.
+Jalankan dari folder repo Gitara dengan Node.js 20+ untuk memakai perubahan terbaru.
 
 ```sh
-npx gitara@latest list
-npx gitara@latest init ./website --preset portfolio --dry-run
-npx gitara@latest init ./website --preset portfolio
+node gitara.mjs list
+node gitara.mjs init ../website --preset catalog --dry-run
+node gitara.mjs init ../website --preset catalog
 ```
 
-Untuk memakai modul dari aplikasi, jalankan `npm install gitara`, kemudian gunakan `import { Gitara } from 'gitara'`. Jangan sertakan PAT di website publik.
+## Kontak dan formulir publik
+
+Buka **Kontak & Formulir** di Studio. Tambahkan kontak publik, pilih tujuan utama, sesuaikan kolom dan aktifkan formulir. Untuk WhatsApp gunakan nomor internasional seperti 62812… . Atur template dengan `{store_name}`, `{items}`, `{total}`, `{weight}`, `{branch}`, `{fields}`, `{notes}` dan `{product_url}`. Simpan perubahan.
+
+CLI menyalin modul ke situs baru. Jika memakai inisialisasi di Studio, salin `gitara-forms.js` dari repo ini ke root website. Pasang di halaman yang membutuhkan formulir.
+
+```html
+<div id="widget"></div>
+<script type="module">
+  import { mountGitara } from './gitara-forms.js'
+  await mountGitara('#widget', { base: './' })
+</script>
+```
+
+Sesuaikan jalur impor dan base ke root situs jika halaman berada di subfolder. Untuk situs lama, buat contoh di direktori terpisah. Gabungkan properti skema `gitara` dan koleksi ber-ID `gitara` ke `data/schema.json`, salin `data/gitara.json` dan modul, lalu cocokkan sumber dan nama kolom dengan contoh. Pertahankan koleksi asli. Migrasi ini opsional.
+
+Pengunjung memeriksa pesan lalu mengirim sendiri melalui WhatsApp atau email. Salin pesan untuk media sosial. Keranjang dan isian hanya berada di memori halaman. Pesan bisa masuk ke URL aplikasi tujuan. Hindari data sensitif dan jangan masukkan PAT ke situs. Harga dan stok diperbarui pemilik. Tidak ada pengurangan stok otomatis, pembayaran, atau konfirmasi reservasi otomatis.
+
+### Tampilan opsional
+
+Impor fungsi sesuai kebutuhan dari `gitara-display.js` dan sertakan `DISPLAY-LICENSES.txt`. Gunakan `menuQR(node, url)` untuk menu, `resumePreview(node, path)` untuk PDF, `richText(node, value)` untuk konten berformat, serta `codeBlock(node, code, language)` untuk contoh kode. Lihat [sumber modul](gitara-display.src.js) untuk daftar isi, waktu baca, artikel terkait, RSS dan hitung mundur. Jalankan `node build-display.mjs` setelah memasang dependensi jika mengubah sumber.
 
 ## Editor opsional
 
@@ -100,14 +120,14 @@ node gitara.mjs init ../agenda --preset custom --collections "Agenda,Galeri,Spon
 
 | Preset | ID | Contoh isi |
 |---|---|---|
-| Portfolio | `portfolio` | Profil, proyek, keahlian, pengalaman, organisasi, pendidikan |
+| Portfolio | `portfolio` | Profil, CV PDF, sertifikat, proyek, keahlian, pengalaman, organisasi, pendidikan |
 | Landing Page | `landing` | Hero, fitur, harga, testimoni, FAQ, CTA |
-| Company Profile | `company` | Profil, layanan, tim, klien, kontak |
+| Company Profile | `company` | Profil, layanan, tim, klien, cabang, lowongan |
 | Blog | `blog` | Artikel, kategori, tag, penulis |
-| Product Catalog | `catalog` | Produk, kategori, harga, promo |
-| Restaurant | `restaurant` | Menu, kategori, promo, lokasi |
-| Documentation | `docs` | Panduan, tutorial, API, perubahan |
-| Education | `education` | Profil, pengajar, program, prestasi, pengumuman |
+| Product Catalog | `catalog` | Produk, varian, harga, promo, grosir, stok, berat, pesanan |
+| Restaurant | `restaurant` | Menu, topping, cabang, jam buka, pesanan, reservasi |
+| Documentation | `docs` | Panduan, tutorial, contoh kode API, versi, kontributor |
+| Education | `education` | Profil, pengajar, program, biaya, kuota, fasilitas, prestasi, pengumuman |
 | Custom | `custom` | Daftar koleksi sendiri, default Halaman |
 
 Custom membuat koleksi daftar dengan judul, deskripsi dan gambar. Ubah field atau tipe koleksi di `data/schema.json`. CLI menulis JSON lokal tanpa push. Commit dan push berkas situs untuk membacanya di Studio. Skema yang sudah ada tetap menjadi sumber sidebar. Inisialisasi tidak membuat desain frontend atau mengubah skema lama.

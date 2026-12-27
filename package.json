@@ -8,6 +8,7 @@
     "dev": "node server.mjs",
     "start": "node server.mjs",
     "test": "node --test",
+    "build:display": "node build-display.mjs",
     "build:editor": "node build-editor.mjs"
   },
   "repository": {
@@ -20,6 +21,9 @@
   },
   "files": [
     "gitara.mjs",
+    "gitara-forms.js",
+    "gitara-display.js",
+    "DISPLAY-LICENSES.txt",
     "core/git-cms.js",
     "core/starters.js",
     "preview.js",
@@ -27,6 +31,8 @@
   ],
   "exports": {
     ".": "./core/git-cms.js",
+    "./display": "./gitara-display.js",
+    "./forms": "./gitara-forms.js",
     "./preview": "./preview.js",
     "./starters": "./core/starters.js",
     "./content": "./content.js"
@@ -35,6 +41,8 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "highlight.js": "11.11.1",
+    "qrcode-generator": "1.4.4",
     "dompurify": "3.5.2",
     "marked": "15.0.12",
     "esbuild": "0.25.12",

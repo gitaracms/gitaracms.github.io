@@ -7,7 +7,7 @@
   <title>Gitara Studio · CMS</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%20aria-hidden%3D%22true%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%229%22%20fill%3D%22%23ffda60%22%2F%3E%3Cpath%20d%3D%22M22%2010a8.5%208.5%200%201%200%202.3%206H16m6-6-5%205%22%20fill%3D%22none%22%20stroke%3D%22%23191a18%22%20stroke-width%3D%223.2%22%2F%3E%3Ccircle%20cx%3D%2222%22%20cy%3D%2210%22%20r%3D%222.5%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="./utilities.css">
-  <link rel="stylesheet" href="./studio.css">
+  <link rel="stylesheet" href="./studio.css?v=public3">
 </head>
 <body class="min-h-screen font-sans antialiased">
 <!-- Icon symbols -->
@@ -110,7 +110,8 @@
   const MAX_FILE_BYTES = 20 * 1024 * 1024;
   const LOG_MAX = 200;
 
-  import { starters, initialize, customPreset } from './core/starters.js?v=rich2';
+  import { starters, initialize, customSite as customPreset } from './core/starters.js?v=public3';
+  import {extendedTypes,mountFields} from './studio-fields.js';
 
   const state = {
     workspaces: [],
@@ -957,7 +958,7 @@
   function mountEditors(root) {
     if (root.querySelector('textarea[data-format]')) import('./editor.js?v=visual2').then(m=>m.mount(root)).catch(()=>toast('Editor','Gunakan mode sumber untuk saat ini.','warning'));
   }
-  const FIELD_TYPES = ['markdown','richtext','text', 'textarea', 'image', 'file', 'gallery', 'url', 'tags', 'number'];
+  const FIELD_TYPES = [...extendedTypes,'markdown','richtext','text', 'textarea', 'image', 'file', 'gallery', 'url', 'tags', 'number'];
   function normalizeSchema(raw) {
     const cols = Array.isArray(raw && raw.collections) ? raw.collections : [];
     const used = new Set();
@@ -977,6 +978,8 @@
         const folder = String(f.folder ?? '').trim().replace(/^\.?\/+|\/+$/g, '');
         const accept = String(f.accept ?? '').trim();
         const field = { key: fkey, label: String(f.label ?? fkey), type };
+        if (Array.isArray(f.options)) field.options=f.options;
+        if(type==='repeater')field.fields=Array.isArray(f.fields)?f.fields.filter(x=>x && typeof x.key==='string' && !['__proto__','prototype','constructor'].includes(x.key)):[];
         if (folder) field.folder = folder;
         if (accept) field.accept = accept;
         return field;
@@ -1312,8 +1315,12 @@
     const key = escapeHtml(field.key);
     const label = escapeHtml(field.label || field.key);
     const id = `field-${editor}-${String(field.key).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-    const isWide = span && (['markdown','richtext'].includes(field.type) || field.type === 'textarea' || field.type === 'image' || field.type === 'file' || field.type === 'gallery');
+    const isWide = span && (field.type==='repeater' || ['markdown','richtext'].includes(field.type) || field.type === 'textarea' || field.type === 'image' || field.type === 'file' || field.type === 'gallery');
     const wrapClass = `field-group${isWide ? ' sm:col-span-2' : ''}`;
+    if(extendedTypes.includes(field.type)){
+      const initial=value??(field.type==='boolean'?false:field.type==='repeater'?[]:'');
+      return `<div class="${wrapClass}"><label class="label" for="${id}">${label}</label><input type="hidden" data-composite id="${id}" data-field="${key}" value="${escapeHtml(JSON.stringify(initial))}"></div>`;
+    }
     const folder = field.folder || 'assets/uploads';
     if (field.type === 'image') {
       const path = value == null ? '' : String(value);
@@ -1398,7 +1405,8 @@
       const field = fields.find((f) => f.key === key);
       if (!field) return;
       const raw = el.value;
-      if (field.type === 'tags') {
+      if (el.hasAttribute('data-composite')) values[key]=JSON.parse(raw);
+      else if (field.type === 'tags') {
         values[key] = String(raw).split(',').map((s) => s.trim()).filter(Boolean);
       } else if (field.type === 'number') {
         const trimmed = String(raw).trim();
@@ -1636,6 +1644,7 @@
       };
       $('single-form').prepend(search,result);
     }
+    mountFields(root,col.fields);
     mountEditors(root);
     attachPreview($('single-form'), col, state.activeWorkspace?.liveUrl);
     updateDirtyUI();
@@ -1849,6 +1858,7 @@
     $('item-close')?.addEventListener('click', () => closeItemDialog());
     $('item-cancel')?.addEventListener('click', () => closeItemDialog());
     $('item-form')?.addEventListener('submit', handleItemSubmit);
+    mountFields(dialog,col.fields);
     mountEditors(dialog);
     wireImageFallback(dialog);
   }

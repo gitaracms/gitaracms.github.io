@@ -70,7 +70,7 @@ details{border-bottom:1px solid var(--line);padding:15px 0}details:first-child{p
 </div></div>
 <span class="tag">Simulasi · Data contoh</span></div>
 </section>
-<nav aria-label="Isi panduan"><a href="#hubungkan">01 &nbsp; Hubungkan GitHub</a><a href="#konten">02 &nbsp; Kelola konten</a><a href="#pengembang">03 &nbsp; Untuk developer</a><a href="#bantuan">04 &nbsp; Bantuan</a></nav>
+<nav aria-label="Isi panduan"><a href="#hubungkan">01 &nbsp; Hubungkan GitHub</a><a href="#konten">02 &nbsp; Kelola konten</a><a href="#forms">Kontak &amp; Formulir</a><a href="#pengembang">03 &nbsp; Untuk developer</a><a href="#bantuan">04 &nbsp; Bantuan</a></nav>
 <article id="hubungkan"><div><span class="n">01 / Persiapan</span><h2>Hubungkan GitHub</h2></div><div>
 <ol><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Buat token GitHub ↗︎</a> bertipe <strong>fine-grained</strong>. Pilih pemilik dan batasi akses ke repo website yang ingin kamu kelola. Beri izin <strong>Contents → Read and write</strong>. Tambahkan izin tulis Actions hanya jika ingin menjalankan workflow dari Studio.</li>
 <li>Buka <a href="./">Gitara Studio</a>, pilih <strong>Tambah website</strong>, lalu masukkan token akses pribadi GitHub (PAT) ke kolom <strong>Token GitHub</strong>. Studio langsung memeriksa token. Isi juga nama website untuk mengenalinya di Studio.</li>
@@ -84,6 +84,12 @@ details{border-bottom:1px solid var(--line);padding:15px 0}details:first-child{p
 <details><summary>Gunakan editor visual dan Markdown</summary><p>Kolom rich text dan Markdown langsung terbuka di mode <strong>Visual</strong>. Pilih teks untuk menebalkan atau memiringkannya. Gunakan <strong>Sumber</strong> untuk melihat dan menyunting HTML atau Markdown. Periksa kembali sumber jika memakai format khusus.</p><p>Jika tersedia, pilih <strong>Edit di situs</strong>, periksa alamat tujuan dan konfirmasi. Klik teks yang ditandai di halaman, lalu simpan dari Studio.</p></details>
 <details><summary>Periksa hasil di website</summary><p>Setelah Studio memberi konfirmasi, periksa commit di branch tujuan. Untuk GitHub Pages, tunggu deployment selesai di tab Actions sebelum memuat ulang website.</p></details>
 </div></article>
+<article id="forms"><div><span class="n">02B / Interaksi</span><h2>Kontak &amp; Formulir</h2></div><div>
+<p><a href="./forms-demo.html">Coba sembilan preset dengan data contoh →</a></p>
+<p><strong>1. Pilih penerima.</strong> Buka Kontak &amp; Formulir. Tambah WhatsApp dengan nomor internasional, email atau tautan sosial. Tandai kontak utama. Gunakan kontak publik saja.</p>
+<p><strong>2. Atur pesan.</strong> Sesuaikan kolom pengunjung, pilihan wajib dan teks tombol. Gunakan {fields} untuk jawaban, {items} untuk pesanan dan {total} untuk harga. Aktifkan formulir lalu simpan.</p>
+<p><strong>3. Pasang di situs.</strong> Ikuti <a href="https://github.com/gitaracms/gitaracms.github.io#kontak-dan-formulir-publik">panduan pemasangan dan integrasi situs lama</a>. Uji dengan data contoh di ponsel.</p>
+<p>Pengunjung meninjau pesan lalu mengirim melalui aplikasi pilihan. Untuk media sosial, salin pesannya dahulu. Hindari data sensitif. Gitara tidak mencatat transaksi. Konfirmasi stok dan reservasi lewat percakapan.</p></div></article>
 <article id="pengembang"><div><span class="n">03 / Framework</span><h2>Siapkan website</h2></div><div>
 <p><strong>Repo baru</strong> — Saat skema belum ada, Studio menawarkan inisialisasi. Pilih jenis konten, periksa daftar file, lalu klik <strong>Inisialisasi Struktur Data CMS</strong>. Langkah ini membuat data awal. Frontend perlu membaca data tersebut untuk menampilkannya.</p>
 <p><strong>Website yang sudah ada</strong> — Petakan file JSON yang sekarang dipakai di <code>data/schema.json</code>. Contoh ini membuat satu menu Profil dengan kolom Nama.</p>

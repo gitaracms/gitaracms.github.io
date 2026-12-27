@@ -37,6 +37,73 @@ Untuk repo tanpa `data/schema.json`, Studio menawarkan inisialisasi sebelum peng
 - **Studio** adalah panel GitHub Pages di `index.html`. Hubungkan repo website untuk mengedit konten.
 - **Framework** terdiri dari modul `core/` dan CLI `gitara.mjs`. Developer menjalankannya dari checkout Gitara dengan Node.js 20+ untuk menyiapkan repo website terpisah. Studio dan CLI memakai skema yang sama.
 
+## Sinkronisasi halaman dan subroute
+
+[Lihat panduan visual](https://gitaracms.github.io/panduan.html#routes) · [Contoh galeri](https://testing-gitara.github.io/gallery/event/)
+
+Jalankan dari checkout Gitara dengan Node.js 20+. Ganti `../website` dengan root proyek situs. Perintah sync juga bisa dipakai tanpa init. Pastikan folder yang dipindai berisi semua halaman yang ingin disinkronkan.
+
+```sh
+npm install --omit=dev
+node gitara.mjs sync ../website --dry-run
+node gitara.mjs sync ../website
+```
+
+Jika CLI sudah diinstal dari checkout, perintahnya `gitara sync .`. Untuk membuat kolom dari semua gambar HTML statis di luar penanda halaman, tambahkan `--images` setiap kali sync. Periksa hasil simulasi karena logo dan ikon juga bisa terpilih.
+
+### Contoh halaman gallery/event/index.html
+
+```html
+<main data-gitara-page="/gallery/event" data-gitara-title="Galeri acara">
+  <h1 data-gitara="judul">Pameran</h1>
+  <img src="acara.jpg" alt="Foto pembukaan">
+  <div data-gitara="cerita">Hari pertama <strong>pameran</strong>.</div>
+</main>
+<script type="module">
+  import { mountPage } from '../../gitara-pages.js'
+  await mountPage()
+</script>
+```
+
+Letakkan modul yang disalin CLI dan folder data di root publik situs. Untuk hosting dalam subfolder, gunakan base yang berakhir garis miring, misalnya `mountPage({base:'/proyek/',route:'/gallery/event'})`. Commit data dan modul bersama website. Muat ulang workspace setelah GitHub menerima perubahan. Ulangi sync ketika struktur sumber berubah. Edit konten biasa di Studio cukup disimpan lalu di-deploy.
+
+- Nama kolom menggunakan huruf, angka, garis bawah atau tanda hubung. Mulai dengan huruf atau garis bawah. Nama dengan titik seperti `profile.name` tetap milik editor visual lama.
+- Di dalam `data-gitara-page`, gambar dengan src literal mendapat kunci berdasarkan src. Beri `data-gitara="banner"` untuk kunci tetap saat nama file berubah. Gunakan `data-gitara-ignore` untuk melewati cabang markup. Tandai elemen isi secara terpisah. Jangan menandai pembungkus dan turunannya sebagai dua field.
+- `data-gitara-type` memilih tipe eksplisit. `data-gitara-value` memberi nilai awal. Gunakan nilai JSON untuk boolean, angka atau daftar. Label opsional memakai `data-gitara-label`. Kondisi `data-gitara-if="tampil=true"` merujuk ke field lain di halaman yang sama. Kondisi juga dapat ditulis sebagai properti `when` pada skema. Informasi tersembunyi tetap ada dalam file publik.
+- Sync mempertahankan nilai yang sudah disimpan di Studio dan koleksi manual. Field atau route hasil deteksi yang hilang ditandai tidak aktif. Nilainya dipakai kembali saat penanda kembali. Mengganti nama route atau field membuat identitas baru. Perubahan tipe dan konflik file harus diperiksa manual. File modul yang sudah ada tidak ditimpa.
+
+### Adaptasi framework dan route dinamis
+
+Pemindai membaca markup statis HTML, React JSX/TSX, Next.js app/pages, Vue/Nuxt, Astro, SvelteKit dan Blade. Ia mengikuti konvensi jalur file. Untuk router React/Vue, route Laravel dan framework dengan konfigurasi khusus, deklarasikan jalurnya lewat `data-gitara-page` atau `gitara.routes.json`. Pemindai tidak menjalankan komponen, query database atau kode router. Gunakan atribut literal. Jika nilai berasal dari ekspresi, berikan defaults.
+
+Contoh `gitara.routes.json` di root website untuk dua URL dari satu template:
+
+```json
+[
+  {"file":"app/products/[slug]/page.tsx","route":"/products/koi","defaults":{"judul":"Pakan koi"}},
+  {"file":"app/products/[slug]/page.tsx","route":"/products/bibit","defaults":{"judul":"Bibit"}}
+]
+```
+
+Untuk SPA, panggil mountPage setelah halaman selesai dirender dan pada setiap perpindahan route. Untuk SSR atau template yang mengelola DOM sendiri, baca koleksi berdasarkan route dari data/schema.json dan render JSON terkait di komponen. Pastikan folder data masuk ke output build. Modul browser menyediakan teks, tautan HTTP(S), gambar, galeri dan rich text yang disanitasi.
+
+### Daftar bertingkat
+
+Definisikan nilai di `defaults` seperti `{"album":[{"judul":"Pameran","foto":[{"caption":"Pembukaan"}]}]}`. Tipe anak diturunkan dari data contoh. Pakai setidaknya satu contoh lengkap per tingkat. Tambahkan template berikut pada halaman.
+
+```html
+<section data-gitara-each="album">
+  <template>
+    <h2 data-gitara="judul"></h2>
+    <div data-gitara-each="foto">
+      <template><span data-gitara="caption"></span></template>
+    </div>
+  </template>
+</section>
+```
+
+Di dalam repeater, gambar dan file menggunakan teks jalur aset. Upload langsung tersedia pada field media utama. Properti opsional `fields` pada entri konfigurasi menerima pengaturan per kunci, misalnya `"fields":{"judul":{"label":"Nama produk","type":"text"}}`.
+
 ## Framework dan CLI
 
 Jalankan dari folder repo Gitara dengan Node.js 20+ untuk memakai perubahan terbaru.
@@ -417,7 +484,7 @@ Method utama:
 
 ## Menjalankan Secara Lokal
 
-Prasyarat: Node.js (tanpa dependensi eksternal).
+Gunakan Node.js 20+. Jalankan `npm install` sebelum sync, pengujian atau build.
 
 ```bash
 npm run dev

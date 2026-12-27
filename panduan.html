@@ -70,7 +70,7 @@ details{border-bottom:1px solid var(--line);padding:15px 0}details:first-child{p
 </div></div>
 <span class="tag">Simulasi · Data contoh</span></div>
 </section>
-<nav aria-label="Isi panduan"><a href="#hubungkan">01 &nbsp; Hubungkan GitHub</a><a href="#konten">02 &nbsp; Kelola konten</a><a href="#forms">Kontak &amp; Formulir</a><a href="#pengembang">03 &nbsp; Untuk developer</a><a href="#bantuan">04 &nbsp; Bantuan</a></nav>
+<nav aria-label="Isi panduan"><a href="#hubungkan">01 &nbsp; Hubungkan GitHub</a><a href="#konten">02 &nbsp; Kelola konten</a><a href="#forms">Kontak &amp; Formulir</a><a href="#routes">Halaman &amp; subroute</a><a href="#pengembang">03 &nbsp; Untuk developer</a><a href="#bantuan">04 &nbsp; Bantuan</a></nav>
 <article id="hubungkan"><div><span class="n">01 / Persiapan</span><h2>Hubungkan GitHub</h2></div><div>
 <ol><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Buat token GitHub ↗︎</a> bertipe <strong>fine-grained</strong>. Pilih pemilik dan batasi akses ke repo website yang ingin kamu kelola. Beri izin <strong>Contents → Read and write</strong>. Tambahkan izin tulis Actions hanya jika ingin menjalankan workflow dari Studio.</li>
 <li>Buka <a href="./">Gitara Studio</a>, pilih <strong>Tambah website</strong>, lalu masukkan token akses pribadi GitHub (PAT) ke kolom <strong>Token GitHub</strong>. Studio langsung memeriksa token. Isi juga nama website untuk mengenalinya di Studio.</li>
@@ -92,6 +92,26 @@ details{border-bottom:1px solid var(--line);padding:15px 0}details:first-child{p
 <p><strong>2. Atur pesan.</strong> Sesuaikan kolom pengunjung, pilihan wajib dan teks tombol. Gunakan {fields} untuk jawaban, {items} untuk pesanan dan {total} untuk harga. Aktifkan formulir lalu simpan.</p>
 <p><strong>3. Pasang di situs.</strong> Ikuti <a href="https://github.com/gitaracms/gitaracms.github.io#kontak-dan-formulir-publik">panduan pemasangan dan integrasi situs lama</a>. Uji dengan data contoh di ponsel.</p>
 <p>Pengunjung meninjau pesan lalu mengirim melalui aplikasi pilihan. Untuk media sosial, salin pesannya dahulu. Hindari data sensitif. Gitara tidak mencatat transaksi. Konfirmasi stok dan reservasi lewat percakapan.</p></div></article>
+<article id="routes"><div><span class="n">02C / Halaman</span><h2>Tambahkan galeri acara</h2></div><div>
+<p>Buka <a href="https://testing-gitara.github.io/gallery/event/">contoh halaman galeri</a>. Halaman ini memiliki judul, gambar dan cerita yang bisa dikelola lewat Studio.</p>
+<p><strong>1. Tandai konten.</strong> Di <code>gallery/event/index.html</code>, tandai bagian yang akan diedit. Gambar di dalam bagian ini terdeteksi lewat src.</p>
+<pre><code>&lt;main data-gitara-page="/gallery/event"&gt;
+  &lt;h1 data-gitara="judul"&gt;Pameran&lt;/h1&gt;
+  &lt;img src="acara.jpg" alt="Pembukaan"&gt;
+&lt;/main&gt;
+&lt;script type="module"&gt;
+  import { mountPage } from '../../gitara-pages.js'
+  await mountPage()
+&lt;/script&gt;</code></pre>
+<p><strong>2. Buat skema.</strong> Jalankan dari folder Gitara. Ubah jalur website sesuai proyekmu.</p>
+<pre><code>npm install --omit=dev
+node gitara.mjs sync ../website --dry-run
+node gitara.mjs sync ../website</code></pre>
+<p><strong>3. Periksa hasil.</strong> Commit dan push perubahan di repo website, lalu hubungkan ulang Studio.</p>
+<div style="border:1px solid #8886;border-radius:12px;padding:18px;margin:16px 0"><small>CONTOH SIDEBAR</small><details open><summary>/gallery</summary><div style="margin:10px 0 0 16px;background:#ffdf58;color:#151515;padding:10px;border-radius:8px"><strong>Event</strong></div></details><p>Judul · teks<br>Foto pembukaan · unggah gambar</p></div>
+<p><strong>4. Ubah gambar dan simpan.</strong> Setelah deploy, muat ulang galeri. Ulangi sync hanya ketika struktur halaman berubah. Untuk gambar HTML di luar penanda halaman, gunakan opsi <code>--images</code>.</p>
+<p><a href="https://github.com/gitaracms/gitaracms.github.io#sinkronisasi-halaman-dan-subroute">Konfigurasi route dinamis, kondisi dan daftar bertingkat</a></p>
+</div></article>
 <article id="pengembang"><div><span class="n">03 / Framework</span><h2>Siapkan website</h2></div><div>
 <p><strong>Repo baru</strong> — Saat skema belum ada, Studio menawarkan inisialisasi. Pilih jenis konten, periksa daftar file, lalu klik <strong>Inisialisasi Struktur Data CMS</strong>. Langkah ini membuat data awal. Frontend perlu membaca data tersebut untuk menampilkannya.</p>
 <p><strong>Website yang sudah ada</strong> — Petakan file JSON yang sekarang dipakai di <code>data/schema.json</code>. Contoh ini membuat satu menu Profil dengan kolom Nama.</p>

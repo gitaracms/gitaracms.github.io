@@ -7,11 +7,17 @@ import {starters,customSite,initialize} from './core/starters.js';
 
 async function main() {
   const {values,positionals:[command,target='.',...extra]} = parseArgs({
-    allowPositionals:true,options:{preset:{type:'string'},collections:{type:'string'},'dry-run':{type:'boolean'}}
+    allowPositionals:true,options:{images:{type:'boolean'},preset:{type:'string'},collections:{type:'string'},'dry-run':{type:'boolean'}}
   });
   if (!command || command==='list') {
     console.log('gitara init [folder] --preset <id> [--collections "Agenda,Galeri"] [--dry-run]');
+    console.log('gitara sync [folder] [--images] [--dry-run]');
     for (const p of starters) console.log(p.id,p.label);
+    return;
+  }
+  if(command==='sync'&&!extra.length){
+    const {sync}=await import('./gitara-sync.mjs');
+    await sync(target,values);
     return;
   }
   let chosen=starters.find(p=>p.id===values.preset);

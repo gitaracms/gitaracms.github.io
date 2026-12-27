@@ -111,7 +111,8 @@
   const LOG_MAX = 200;
 
   import { starters, initialize, customSite as customPreset } from './core/starters.js?v=public3';
-  import {extendedTypes,mountFields,collectFields} from './studio-fields.js?v=booking2';
+  import {activePages} from './gitara-pages.js?v=routes1';
+  import {extendedTypes,mountFields,collectFields,mountConditions} from './studio-fields.js?v=routes1';
   import {resolveSchema,withFeatures} from './gitara-forms.js?v=cards3';
 
   const state = {
@@ -961,7 +962,7 @@
   }
   const FIELD_TYPES = [...extendedTypes,'markdown','richtext','text', 'textarea', 'image', 'file', 'gallery', 'url', 'tags', 'number'];
   function normalizeSchema(raw) {
-    raw=resolveSchema(raw);
+    raw=resolveSchema(activePages(raw));
     const cols = Array.isArray(raw && raw.collections) ? raw.collections : [];
     const used = new Set();
     const collections = [];
@@ -980,6 +981,7 @@
         const folder = String(f.folder ?? '').trim().replace(/^\.?\/+|\/+$/g, '');
         const accept = String(f.accept ?? '').trim();
         const field = { key: fkey, label: String(f.label ?? fkey), type };
+        if(typeof f.when==="string")field.when=f.when;
         if (Array.isArray(f.excluded)) field.excluded=f.excluded;
         if (Array.isArray(f.options)) field.options=f.options;
         if(type==='repeater')field.fields=Array.isArray(f.fields)?f.fields.filter(x=>x && typeof x.key==='string' && !['__proto__','prototype','constructor'].includes(x.key)):[];
@@ -990,6 +992,7 @@
       const markdown = /\.md$/i.test(file);
       if (markdown && c.type === 'list') throw Error('Gunakan single untuk file Markdown.');
       collections.push({
+        route:typeof c.route==='string'?c.route:'',
         markdown, preview:c.preview === true,
         key,
         label: String(c.label ?? key),
@@ -1032,19 +1035,46 @@
       else btn.removeAttribute('aria-current');
     });
   }
+  function appendNav(container,cols){
+    const parents=new Map();
+    for(const col of cols){
+      if(!col.route){container.append(navButton(col.key,col.label,collectionIcon(col)));continue}
+      let parent=container,path='';
+      const parts=col.route.split('/').filter(Boolean);
+      for(const segment of parts.slice(0,-1)){
+        path+='/'+segment;
+        if(!parents.has(path)){
+          const group=document.createElement('details');
+          group.open=true;
+          group.style.cssText='padding-inline-start:10px;border-inline-start:1px solid #8885;min-width:0';
+          const summary=document.createElement('summary');
+          summary.style.cssText='padding:8px 4px;cursor:pointer;font-size:13px;overflow-wrap:anywhere';
+          summary.textContent=path;
+          group.append(summary);
+          parent.append(group);
+          parents.set(path,group);
+        }
+        parent=parents.get(path);
+      }
+      const btn=navButton(col.key,col.label,collectionIcon(col));
+      btn.title=col.route;
+      btn.setAttribute('aria-label',col.label+' · '+col.route);
+      parent.append(btn);
+    }
+  }
   function renderNav() {
     const cols = state.schema && Array.isArray(state.schema.collections) ? state.schema.collections : [];
     const hasSchema = cols.length > 0;
     const nav = $('nav-collections');
     if (nav) {
       nav.replaceChildren();
-      if (hasSchema) cols.forEach((col) => nav.appendChild(navButton(col.key, col.label, collectionIcon(col))));
+      if (hasSchema) appendNav(nav,cols);
     }
     const mobile = $('mobile-nav');
     if (mobile) {
       mobile.replaceChildren();
       if (hasSchema) {
-        cols.forEach((col) => mobile.appendChild(navButton(col.key, col.label, collectionIcon(col))));
+        appendNav(mobile,cols);
         mobile.appendChild(navButton(WORKFLOW_KEY, 'Deploy & Workflow', 'zap'));
       }
     }
@@ -1608,13 +1638,14 @@
         groups.forEach((group,i)=>{
           const f=col.fields[i];
           group.hidden=!(f.label+' '+f.key+' '+f.type+' '+(f.accept||'')).toLowerCase().includes(term);
-          if(!group.hidden)count++;
+          if(!group.hidden&&group.dataset.inactive!=='true')count++;
         });
         result.textContent=term?(count?count+' kolom ditemukan':'Tidak ada kolom yang cocok.'):'';
       };
       $('single-form').prepend(search,result);
     }
     mountFields(root,col.fields);
+    mountConditions($('single-form'),col.fields,data);
     mountEditors(root);
     attachPreview($('single-form'), col, state.activeWorkspace?.liveUrl);
     updateDirtyUI();
@@ -1829,6 +1860,7 @@
     $('item-cancel')?.addEventListener('click', () => closeItemDialog());
     $('item-form')?.addEventListener('submit', handleItemSubmit);
     mountFields(dialog,col.fields);
+    mountConditions($('item-form'),col.fields,base);
     mountEditors(dialog);
     wireImageFallback(dialog);
   }
@@ -1845,10 +1877,7 @@
     renderItemDialog();
     const dialog = $('item-dialog');
     if (dialog && !dialog.open) dialog.showModal();
-    setTimeout(() => {
-      const first = dialog ? dialog.querySelector('input:not([type="hidden"]):not([type="file"]), textarea') : null;
-      if (first) first.focus();
-    }, 40);
+    dialog?.querySelector('input:not([type="hidden"]):not([type="file"]), textarea')?.focus();
   }
   function closeItemDialog(force = false) {
     if (state.savingSingle && !force) return;

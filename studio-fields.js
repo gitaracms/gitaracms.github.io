@@ -1,3 +1,52 @@
+import {matchesWhen} from './gitara-pages.js?v=routes1';
+function repeat(host,field,value,change){
+    const box=element('div','repeat-box');
+    host.append(box);
+    if(!Array.isArray(value)||value.some(row=>!row||typeof row!=='object'||Array.isArray(row))){
+      box.textContent='Format lama dipertahankan. Gunakan array objek untuk daftar ini.';
+      return;
+    }
+    const draw=()=>{
+      box.replaceChildren();
+      const action=(host,name,fn)=>{
+        const b=element('button','btn btn-secondary',name);
+        b.type='button';
+        b.onclick=()=>{fn();change(value);draw()};
+        host.append(b);
+      };
+      const indices=value.map((row,i)=>i).filter(i=>!field.excluded?.includes(value[i].type));
+      const swap=(i,j)=>{[value[i],value[j]]=[value[j],value[i]]};
+      indices.forEach((i,position)=>{
+        const row=value[i];
+        const card=element('div','repeat-card');
+        const head=element('div','repeat-head');
+        head.append(element('strong','',String(position+1)));
+        if(position)action(head,'Naik',()=>swap(i,indices[position-1]));
+        if(position<indices.length-1)action(head,'Turun',()=>swap(i,indices[position+1]));
+        action(head,'Hapus',()=>value.splice(i,1));
+        card.append(head);
+        const conditional=[];
+        const refresh=()=>conditional.forEach(([node,rule])=>node.hidden=!matchesWhen(rule,row));
+        for(const sub of field.fields||[]){
+          if(!sub||typeof sub.key!=='string'||['constructor','prototype','__proto__'].includes(sub.key))continue;
+          if(sub.type==='repeater'){
+            const group=element('div','repeat-label',sub.label||sub.key);
+            card.append(group);
+            conditional.push([group,sub.when]);
+            repeat(group,sub,row[sub.key]??[],v=>{row[sub.key]=v;change(value);refresh()});
+            continue;
+          }
+          const label=element('label','repeat-label',sub.label||sub.key);
+          conditional.push([label,sub.when]);
+          label.append(input(sub,row[sub.key],v=>{row[sub.key]=v;change(value);refresh()}));
+          card.append(label);
+        }
+        refresh();box.append(card);
+      });
+      action(box,'+ Tambah '+field.label,()=>value.push({}));
+    };
+    draw();
+}
 // Composite values use a single backing control so filtering never drops hidden rows.
 export const extendedTypes=['repeater','currency','select','boolean','date','time'];
 const element=(tag,cls='',text='')=>{
@@ -23,7 +72,7 @@ function input(field,value,changed) {
   node.setAttribute('aria-label',field.label||field.key);
   node.oninput=()=>{
     const v=node.type==='checkbox'?node.checked:node.type==='number'&&node.value!==''?node.valueAsNumber:node.value;
-    changed(v);
+    changed(['tags','gallery'].includes(type)?String(v).split(',').map(x=>x.trim()).filter(Boolean):v);
   };
   return node;
 }
@@ -45,41 +94,9 @@ export function mountFields(root,fields){
       target.after(control);
       continue;
     }
-    const box=element('div','repeat-box');
-    target.after(box);
-    if(!Array.isArray(value)||value.some(row=>!row||typeof row!=='object'||Array.isArray(row))){
-      box.textContent='Format lama dipertahankan. Gunakan array objek untuk daftar ini.';
-      continue;
-    }
-    const draw=()=>{
-      box.replaceChildren();
-      const action=(host,name,fn)=>{
-        const b=element('button','btn btn-secondary',name);
-        b.type='button';
-        b.onclick=()=>{fn();change(value);draw()};
-        host.append(b);
-      };
-      const indices=value.map((row,i)=>i).filter(i=>!field.excluded?.includes(value[i].type));
-      const swap=(i,j)=>{[value[i],value[j]]=[value[j],value[i]]};
-      indices.forEach((i,position)=>{
-        const row=value[i];
-        const card=element('div','repeat-card');
-        const head=element('div','repeat-head');
-        head.append(element('strong','',String(position+1)));
-        if(position)action(head,'Naik',()=>swap(i,indices[position-1]));
-        if(position<indices.length-1)action(head,'Turun',()=>swap(i,indices[position+1]));
-        action(head,'Hapus',()=>value.splice(i,1));
-        card.append(head);
-        for(const sub of field.fields){
-          const label=element('label','repeat-label',sub.label||sub.key);
-          label.append(input(sub,row[sub.key],v=>{row[sub.key]=v;change(value)}));
-          card.append(label);
-        }
-        box.append(card);
-      });
-      action(box,'+ Tambah '+field.label,()=>value.push({}));
-    };
-    draw();
+    const host=element('div','repeat-host');
+    target.after(host);
+    repeat(host,field,value,change);
   }
 }
 
@@ -121,3 +138,22 @@ export function collectFields(container, fields, base) {
   return values;
 }
 
+
+export function mountConditions(form,fields,base){
+  if(!fields.some(f=>f.when))return;
+  const controls=[...form.querySelectorAll('[data-field]')];
+  const refresh=()=>{
+    const data=collectFields(form,fields,base);
+    for(const f of fields){
+      if(!f.when)continue;
+      const group=controls.find(c=>c.dataset.field===f.key)?.closest('.field-group');
+      if(group){
+        group.style.display=matchesWhen(f.when,data)?'':'none';
+        group.dataset.inactive=String(!matchesWhen(f.when,data));
+      }
+    }
+  };
+  form.addEventListener('input',refresh);
+  form.addEventListener('change',refresh);
+  refresh();
+}

@@ -27,7 +27,9 @@
     "core/git-cms.js",
     "core/starters.js",
     "preview.js",
-    "content.js"
+    "content.js",
+    "gitara-sync.mjs",
+    "gitara-pages.js"
   ],
   "exports": {
     ".": "./core/git-cms.js",
@@ -35,7 +37,8 @@
     "./forms": "./gitara-forms.js",
     "./preview": "./preview.js",
     "./starters": "./core/starters.js",
-    "./content": "./content.js"
+    "./content": "./content.js",
+    "./pages": "./gitara-pages.js"
   },
   "engines": {
     "node": ">=20"
@@ -47,5 +50,8 @@
     "marked": "15.0.12",
     "esbuild": "0.25.12",
     "turndown": "7.2.5"
+  },
+  "dependencies": {
+    "parse5": "^7.3.0"
   }
 }

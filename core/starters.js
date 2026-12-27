@@ -110,7 +110,7 @@ export function customPreset(names) {
   }));
 }
 
-export const starters = [
+const basePresets = [
   portfolio,
   preset('landing','Landing Page',single('hero','Hero','title description image button link'),
     section('features','Fitur'),pricing,section('testimonials','Testimoni','name description image'),
@@ -130,6 +130,114 @@ export const starters = [
     section('programs','Program'),section('awards','Prestasi'),section('announcements','Pengumuman','title date body attachment')),
   customPreset(['Halaman'])
 ];
+
+// Presets configure public content only. Never create an orders or visitor file.
+const f = (key,label,type='text',extra={}) => ({key,label,type,...extra});
+const select = (key,label,...options) => f(key,label,'select',{options});
+const rows = (key,label,...fields) => f(key,label,'repeater',{fields});
+const money = (key,label) => f(key,label,'currency');
+const flag = (key,label) => f(key,label,'boolean');
+const date = (key,label) => f(key,label,'date');
+const url = (key,label) => f(key,label,'url');
+const num = (key,label) => f(key,label,'number');
+
+const phone = f('whatsapp','WhatsApp • kode negara, tanpa nol awal');
+const schedule = rows('hours','Jam buka',select('day','Hari','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'),f('open','Buka','time'),f('close','Tutup','time'));
+const links = rows('links','Tautan eksternal',f('label','Platform'),url('url','URL'));
+const features = rows('specs','Spesifikasi',f('label','Atribut'),f('value','Nilai'));
+const featured = flag('featured','Unggulan');
+const range = [date('from','Mulai'),date('until','Berakhir')];
+const publicFields = {
+  steps:[num('position','Urutan')],
+  teachers:[f('specialty','Bidang keahlian')],
+  awards:[date('date','Tanggal'),f('level','Tingkat')],
+  downloads:[f('version','Versi'),f('platform','Platform')],
+  certificates:[f('issuer','Penerbit')],
+  projects:[f('photos','Galeri','gallery'),url('repo','Kode sumber')],
+  profile:[flag('available','Terbuka untuk kerja sama'),links],
+  skills:[select('level','Kemampuan','Dasar','Menengah','Mahir')],
+  pricing:[money('annual','Harga tahunan'),f('benefits','Manfaat','tags'),featured],
+  hero:[date('until','Akhir promo')],
+  site:[f('slogan','Slogan'),f('history','Sejarah','richtext'),f('vision','Visi & misi','richtext'),f('brochure','Brosur PDF','file',{accept:'.pdf,application/pdf'})],
+  services:[money('price','Harga mulai'),url('link','Tautan')],
+  articles:[url('link','URL artikel'),url('comments','Diskusi eksternal'),f('slug','Slug'),f('summary','Ringkasan','richtext'),featured,f('seoTitle','Judul SEO'),f('seoDescription','Deskripsi SEO')],
+  authors:[f('email','Email publik'),links],
+  promos:range,
+  locations:[phone,schedule,f('zone','Zona waktu IANA'),url('maps','Google Maps')],
+  programs:[f('duration','Durasi'),money('price','Biaya'),num('quota','Kuota display'),url('link','Pendaftaran'),f('attachment','Brosur','file')],
+  guides:[f('language','Bahasa'),f('parent','Induk'),f('category','Kategori'),f('version','Versi'),num('position','Urutan'),f('code','Contoh kode','textarea')],
+  api:[select('method','Metode','GET','POST','PUT','PATCH','DELETE'),f('endpoint','Endpoint'),features,f('example','Contoh respons','textarea')],
+  tutorials:[f('version','Versi'),f('code','Contoh kode','textarea')],
+  changelog:[f('version','Versi')],
+};
+const extras = {
+  portfolio:[section('certificates','Sertifikasi','title name date image link')],
+  landing:[section('steps','Cara kerja'),section('partners','Partner','name image link')],
+  company:[section('portfolio','Portofolio','title date description photos'),section('licenses','Legalitas publik','title image link'),section('locations','Cabang','name address phone link'),section('jobs','Lowongan','title description link')],
+  blog:[section('banners','Banner','title image link')],
+  catalog:[profile,section('faq','FAQ','question answer')],
+  restaurant:[profile,section('gallery','Galeri','title photos')],
+  docs:[profile,section('downloads','Unduhan','title description attachment link'),section('faq','FAQ','question answer'),section('contributors','Kontributor','name image link')],
+  education:[section('facilities','Fasilitas','title description photos'),section('events','Agenda','title date address description'),section('registration','Pendaftaran','title description attachment link'),contacts]
+};
+const formDefaults = {
+  portfolio:['Ajukan kerja sama','Jenis kerja sama','Ceritakan proyekmu'],
+  landing:['Minta demo','Paket pilihan','Pertanyaan'],
+  company:['Minta penawaran','Layanan','Kebutuhan'],
+  blog:['Hubungi penulis','Judul artikel','Pesan'],
+  catalog:['Pesan produk','Catatan pesanan'],
+  restaurant:['Pesan menu','Metode pesanan','Catatan pesanan'],
+  docs:['Minta bantuan','Versi','Kendala'],
+  education:['Tanya program','Program pilihan','Pertanyaan'],
+  custom:['Hubungi kami','Pesan']
+};
+const channelFields = [f('label','Nama admin / platform'),select('type','Kanal','WhatsApp','Email','Telepon','Instagram','Facebook','TikTok','Telegram','LinkedIn','Marketplace','GitHub','Custom'),f('target','Nomor internasional, email, atau URL HTTPS'),f('icon','Ikon atau emoji'),flag('primary','Kontak utama'),flag('hidden','Sembunyikan')];
+const formFields = [f('label','Label'),select('type','Input','text','textarea','select','number','date','time'),f('placeholder','Petunjuk'),f('options','Pilihan, pisahkan dengan koma'),flag('required','Wajib diisi')];
+
+function enhance(p) {
+  const copy=JSON.parse(JSON.stringify(p));
+  const {collections}=copy.schema;
+  const add=(col,initial={})=>{
+    if(collections.some(c=>c.id===col.id))throw Error('Nama koleksi dicadangkan: '+col.id);
+    collections.push(col);
+    copy.data.push(col.type==='list'?[]:initial);
+  };
+  for(const col of JSON.parse(JSON.stringify(extras[p.id]||[])))add(col);
+  const commerce=['restaurant','catalog'].includes(p.id);
+  const source=p.id==='restaurant'?'menu':p.id==='catalog'?'products':'';
+  for(const col of collections) {
+    if(p.id==='custom')continue;
+    col.fields.push(...(publicFields[col.id]||[]));
+    for(const field of col.fields){
+      if(field.key==='price')field.type='currency';
+      if(field.key==='date')field.type='date';
+    }
+    if(col.id===source){
+      col.fields.push(f('sku','Kode produk'),money('salePrice','Harga promo'),num('stock','Stok display'),num('minimum','Minimal pembelian'),select('status','Ketersediaan','Tersedia','Terbatas','Habis','Pre-order'),featured,
+        rows('variants','Varian',f('name','Nama / ukuran'),money('price','Harga varian'),num('stock','Stok display'),num('weight','Berat (g)')));
+      if(source==='menu') col.fields.push(rows('extras','Topping',f('name','Nama'),money('price','Biaya tambahan')));
+      else col.fields.push(f('brand','Merek'),num('weight','Berat (g)'),money('bulkPrice','Harga grosir per unit'),num('bulkMin','Jumlah minimum grosir'),features,url('video','URL video'),links);
+    }
+  }
+  const [button,...labels]=formDefaults[p.id];
+  const config=single('gitara','Kontak & Formulir','name');
+  config.fields=[f('name','Nama publik'),rows('channels','Kontak & media sosial',...channelFields),flag('enabled','Aktifkan formulir'),f('button','Teks tombol'),rows('fields','Kolom pengunjung',...formFields),
+    f('template','Template pesan • {store_name} {items} {total} {weight} {fields} {product_url} {notes} {branch}','textarea')];
+  if(p.id==='company')config.fields.push(flag('branches','Pilih cabang tujuan'));
+  if(commerce)config.fields.push(flag('cart','Keranjang sementara'),select('currency','Mata uang','IDR','USD','MYR','SGD'),num('minimum','Minimal jumlah pesanan'));
+  if(p.id==='restaurant')config.fields.push(flag('reservation','Izinkan permintaan reservasi'));
+  const inputs=labels.map((label,i)=>({label,type:i===labels.length-1?'textarea':'text',required:!commerce}));
+  if(p.id==='restaurant')Object.assign(inputs[0],{type:'select',options:'Dine-in, Takeaway, Delivery'});
+  add(config,{name:'',channels:[],enabled:false,button,fields:inputs,
+    template:['Halo {store_name},',button,commerce?'{items}\nTotal: {total}':'',source==='products'?'{weight}':'',source==='menu'?'{branch}':'','{fields}','{product_url}'].filter(Boolean).join('\n'),
+    ...(commerce?{cart:true,currency:'IDR',minimum:1}:{})});
+  const options={landing:'pricing',education:'programs',company:'services',portfolio:'projects',blog:'articles',docs:'guides'};
+  copy.schema.gitara={preset:p.id,source,config:config.file};
+  if(options[p.id]&&p.id!=='portfolio'&&p.id!=='docs')copy.schema.gitara.choices=options[p.id];
+  return copy;
+}
+export const starters=basePresets.map(enhance);
+export const customSite=names=>enhance(customPreset(names));
 
 export const schemaPath = 'data/schema.json';
 export async function initialize(cms, preset) {

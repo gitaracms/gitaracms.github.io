@@ -1,5 +1,33 @@
-import {matchesWhen} from './gitara-pages.js?v=routes1';
-export const extraTypes=['color','email','slug','multiselect','relation','rating','range','audio','video'];
+import {matchesWhen,conditionKeys,formulaParts} from './gitara-pages.js?v=work2';
+export const templates={
+  dateRange:'start:date:Mulai,end:date:Selesai',
+  timeRange:'start:time:Mulai,end:time:Selesai',
+  schedule:'day:text:Hari,open:time:Buka,close:time:Tutup',
+  location:'name:text:Lokasi,latitude:number:Lintang,longitude:number:Bujur',
+  social:'platform:text:Platform,username:text:Akun,url:url:URL',
+  link:'label:text:Label,url:url:URL,icon:icon:Ikon,target:select:Target',
+  keyValue:'key:text:Atribut,value:text:Nilai',
+  table:'label:text:Kolom 1,value:text:Kolom 2',
+  unit:'value:number:Nilai,unit:text:Satuan',
+  dimension:'width:number:Lebar,height:number:Tinggi,depth:number:Panjang,unit:text:Satuan',
+  duration:'hours:number:Jam,minutes:number:Menit,seconds:number:Detik',
+  gradient:'from:color:Warna awal,to:color:Warna akhir,angle:number:Sudut',
+  nestedRepeater:'title:text:Judul,items:repeater:Item'
+};
+export function expandField(f){
+  if(!Object.hasOwn(templates,f.type))return f;
+  const fields=templates[f.type].split(',').map(spec=>{
+    const [key,type,label]=spec.split(':');
+    const sub={key,type,label};
+    if(type==='select')sub.options=['_self','_blank'];
+    if(type==='repeater')sub.fields=[{key:'title',type:'text',label:'Judul'}];
+    if(key==='latitude'||key==='longitude'){sub.max=key==='latitude'?90:180;sub.min=-sub.max}
+    if(['minutes','seconds'].includes(key)){sub.min=0;sub.max=59}
+    return sub;
+  });
+  return {...f,type:'repeater',fields:f.fields||fields};
+}
+export const extraTypes=[...Object.keys(templates),'computed','multiRelation','phone','code','percentage','embed','icon','color','email','slug','multiselect','relation','rating','range','audio','video'];
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(node('button',text),{type:'button',onclick});
 const key=x=>x.key??x.name;
@@ -20,15 +48,22 @@ export function validateRecord(fields,row){
     }
     const n=['currency','number','rating','range'].includes(f.type)?Number(v):v.length;
     if(Number.isNaN(n)||n<f.min||n>f.max)return name+' di luar batas '+(f.min??'…')+' – '+(f.max??'…');
-    if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))return name+' perlu alamat email valid.';
-    if(f.type==='slug'&&!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v))return name+' harus berupa slug seperti produk-baru.';
+    if(f.format==='angka'&&!/^\d+$/.test(v))return name+' hanya boleh berisi angka.';
+    if(f.format==='url'&&!/^https?:\/\/[^\s/]+/i.test(v))return name+' perlu URL HTTP atau HTTPS.';
+    if(f.type==='phone'&&!/^\+?[0-9 ()-]{6,25}$/.test(v))return name+' perlu nomor telepon valid.';
+    if(f.type==='percentage'&&(!Number.isFinite(+v)||+v<0||+v>100))return name+' harus di antara 0 dan 100.';
+    if(f.type==='embed'&&!/^https:\/\/(?:www\.)?(?:youtube\.com|youtu\.be|maps\.google\.com|google\.com\/maps|vimeo\.com)(?:[/?#]|$)/i.test(v))return name+' perlu tautan YouTube, Google Maps atau Vimeo.';
+    if((f.type==='email'||f.format==='email')&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))return name+' perlu alamat email valid.';
+    if((f.type==='slug'||f.format==='slug')&&!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v))return name+' harus berupa slug seperti produk-baru.';
     if(f.type==='color'&&!/^#[\da-f]{6}$/i.test(v))return name+' perlu warna HEX.';
   }
+  for(const [start,end] of [['discountStart','discountEnd'],['registrationStart','deadline']])
+    if(row?.[start]&&row[end]&&row[start]>row[end]&&fields.some(f=>key(f)===start))return 'Periksa urutan tanggal.';
   if(row?.promoStart&&row.promoEnd&&row.promoEnd<row.promoStart&&fields.some(f=>key(f)==='promoEnd'))return 'Akhir promo mendahului awal promo.';
 }
 export async function relations(cms,schema,col){
   const reads=new Map();
-  for(const f of col.fields.filter(x=>x.type==='relation')){
+  for(const f of col.fields.filter(x=>['relation','multiRelation'].includes(x.type))){
     const ref=schema.collections.find(x=>x.key===f.collection&&x.type==='list');
     f.choices=[];
     if(!ref)continue;
@@ -44,8 +79,13 @@ export async function relations(cms,schema,col){
   }
 }
 export function advanced(f,v,change){
-  const many=f.type==='multiselect',pick=many||f.type==='relation'||f.type==='rating';
-  const n=node(pick?'select':'input');
+  const many=['multiselect','multiRelation'].includes(f.type),pick=many||f.type==='relation'||f.type==='rating';
+  if(f.type==='computed')return node('output',String(v??''));
+  if(f.type==='icon'){
+    const icons=['★','♥','✓','⚑','✉','☎','↗','●','◆','⌂','⚙','✦'];
+    return advanced({...f,type:'relation',choices:icons.map(x=>[x,x])},v,change);
+  }
+  const n=node(pick?'select':f.type==='code'?'textarea':'input');
   n.className='input';
   n.setAttribute('aria-label',f.label||key(f));
   if(pick){
@@ -55,12 +95,14 @@ export function advanced(f,v,change){
     for(const x of values)if(x!=null&&x!==''&&!choices.some(([a])=>String(a)===String(x)))choices.push([x,x]);
     if(!many)n.add(new Option(f.type==='relation'&&!choices.length?'Tidak ada ID unik':'Pilih…',''));
     for(const [a,b] of choices)n.add(new Option(b,String(a),false,values.some(x=>String(x)===String(a))));
-    n.onchange=()=>change(many?[...n.selectedOptions].map(o=>o.value):choices.find(([a])=>String(a)===n.value)?.[0]??'');
+    n.onchange=()=>change(many?[...n.selectedOptions].map(o=>choices.find(([a])=>String(a)===o.value)?.[0]??o.value):choices.find(([a])=>String(a)===n.value)?.[0]??'');
   }else{
-    n.type=['email','range','color'].includes(f.type)?f.type:'text';
+    if(f.type==='code'){n.rows=7;n.spellcheck=false;n.style.fontFamily='monospace'}
+    else n.type=({phone:'tel',embed:'url',percentage:'number'})[f.type]||(['email','range','color'].includes(f.type)?f.type:'text');
+    if(f.type==='percentage'){n.min=0;n.max=100;n.step='any'}
     if(f.type==='range'){n.min=f.min??0;n.max=f.max??100}
     n.value=v??'';
-    n.oninput=()=>change(n.type==='range'?n.valueAsNumber:n.value);
+    n.oninput=()=>change((n.type==='range'||n.type==='number'&&n.value!=='')?n.valueAsNumber:n.value);
     if(['range','color'].includes(f.type)){
       const box=node('div'),out=node('output',String(v??''));
       const update=n.oninput;
@@ -71,7 +113,7 @@ export function advanced(f,v,change){
   }
   return n;
 }
-function modal(title){
+export function modal(title){
   const d=node('dialog'),head=node('header'),style=node('style');
   d.className='gtools';
   style.textContent=`.gtools{margin:auto;width:min(94vw,620px);max-height:88dvh;border:1px solid #8886;border-radius:16px;padding:18px;color:CanvasText;background:Canvas;overflow:auto;overscroll-behavior:contain}
@@ -102,6 +144,24 @@ function control(root,title,value,fn,options){
   label.append(n);root.append(label);
   return n;
 }
+// Transfer declarations only. Never import arbitrary repository paths or credentials.
+export function fieldPack(fields,types,depth=0){
+  if(!Array.isArray(fields)||fields.length>300||depth>8)throw Error('Periksa ukuran atau kedalaman struktur.');
+  const used=new Set();
+  return fields.map(f=>{
+    const k=key(f);
+    if(typeof k!=='string'||!/^[a-zA-Z_][\w-]*$/.test(k)||['__proto__','constructor','prototype'].includes(k)||used.has(k)||!types.includes(f.type))throw Error('Periksa kunci dan jenis field '+k);
+    used.add(k);
+    const next={key:k,type:f.type,label:String(f.label||k)};
+    for(const p of ['section','accept','when','formula','collection','valueKey','labelKey','format'])
+      if(typeof f[p]==='string')next[p]=f[p];
+    for(const p of ['min','max'])if(Number.isFinite(f[p]))next[p]=f[p];
+    if(f.required===true)next.required=true;
+    if(Array.isArray(f.options))next.options=f.options.map(String);
+    if(f.type==='repeater')next.fields=fieldPack(f.fields,types,depth+1);
+    return next;
+  });
+}
 export function builder(raw,types,save){
   const draft=structuredClone(raw),cols=draft.collections;
   const d=modal('Struktur konten'),body=node('section'),error=node('p'),foot=node('footer');
@@ -131,6 +191,38 @@ export function builder(raw,types,save){
     control(body,'Nama di sidebar',c.label||id(c),v=>c.label=v);
     if(/\.md$/i.test(c.file)){body.append(node('p','Konten Markdown menggunakan satu field body.'));return}
     const fields=c.fields??=[];
+    const transfer=node('details');
+    transfer.append(node('summary','Gunakan ulang struktur'));
+    function merge(incoming){
+      const additions=fieldPack(incoming,types).filter(f=>!fields.some(old=>key(old)===key(f)));
+      if(!additions.length)throw Error('Tidak ada field baru.');
+      fields.push(...additions);dirty=true;render();
+      error.textContent=additions.length+' field baru. Periksa sebelum menyimpan.';
+    }
+    const other=cols.filter(x=>x!==c&&x.fields?.length);
+    if(other.length){
+      const source=control(transfer,'Salin dari',id(other[0]),()=>{},other.map(id));
+      transfer.append(button('Salin field yang belum ada',()=>{
+        try{merge(other.find(x=>id(x)===source.value).fields)}catch(e){error.textContent=e.message}
+      }));
+    }
+    transfer.append(button('Ekspor field JSON',()=>{
+      try{
+        const pack={version:1,fields:fieldPack(fields,types)};
+        const a=node('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}));
+        a.download='gitara-fields.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      }catch(e){error.textContent=e.message}
+    }));
+    const upload=control(transfer,'Impor field JSON','',()=>{},'file');upload.accept='.json';
+    upload.onchange=async()=>{
+      const file=upload.files[0];if(!file)return;
+      try{
+        if(file.size>1024*1024)throw Error('Maksimal 1 MB.');
+        const imported=JSON.parse(await file.text());
+        if(transfer.isConnected)merge(imported.fields);
+      }catch(e){error.textContent=e.message}
+    };
+    body.append(transfer);
     function edit(f,i){
       const panel=node('details'),summary=node('summary',(f.label||key(f))+' · '+(f.type||'text'));
       panel.append(summary);
@@ -141,7 +233,9 @@ export function builder(raw,types,save){
       if(['number','currency','text','range','rating','multiselect','tags'].includes(f.type))
         for(const k of ['min','max'])control(panel,k+' (nilai atau panjang)',f[k],v=>{if(v==='')delete f[k];else f[k]=+v},'number');
       if(['select','multiselect'].includes(f.type))control(panel,'Pilihan dipisah koma',f.options?.join(', '),v=>f.options=v.split(',').map(x=>x.trim()).filter(Boolean));
-      if(f.type==='relation'){prop('ID koleksi daftar','collection');prop('Kunci unik (default id)','valueKey');prop('Label (default title)','labelKey')}
+      if(f.type==='text')control(panel,'Format teks',f.format||'bebas',v=>f.format=v,['bebas','email','url','slug','angka']);
+      if(f.type==='computed')prop('Rumus (contoh harga * jumlah)','formula');
+      if(['multiRelation','relation'].includes(f.type)){prop('ID koleksi daftar','collection');prop('Kunci unik (default id)','valueKey');prop('Label (default title)','labelKey')}
       if(f.type==='repeater'){
         const nested=node('details');nested.append(node('summary','Kolom per baris'));
         const entries=f.fields??=[];
@@ -169,10 +263,10 @@ export function builder(raw,types,save){
     box.append(button('Tambah field',()=>{
       const v=k.value.trim();
       if(!valid(v)||fields.some(f=>key(f)===v))return error.textContent='Periksa kunci field. Gunakan nama unik tanpa spasi.';
-      const field={key:v,label:v,type:type.value};
-      if(field.type==='repeater')field.fields=[{key:'title',label:'Judul',type:'text'}];
+      const field=expandField({key:v,label:v,type:type.value});
+      if(field.type==='repeater'&&!field.fields)field.fields=[{key:'title',label:'Judul',type:'text'}];
       fields.push(field);dirty=true;render();
-      const last=body.querySelectorAll('details')[fields.length];last.open=true;last.scrollIntoView();
+      const last=[...body.children].at(-2);last.open=true;last.scrollIntoView();
     }));
     body.append(box);
   };
@@ -183,9 +277,14 @@ export function builder(raw,types,save){
   }
   const commit=button('Simpan struktur',async()=>{
     for(const c of cols)for(const f of c.fields||[]){
-      if(f.when&&!(c.fields||[]).some(x=>x!==f&&key(x)===f.when.split('=')[0]))return error.textContent='Periksa kondisi '+key(f);
+      if(f.when&&typeof f.when!=='string')continue;
+      if(f.when&&conditionKeys(f.when).some(k=>!c.fields.some(x=>x!==f&&key(x)===k)))return error.textContent='Periksa kondisi '+key(f);
       if(f.min!=null&&f.max!=null&&+f.min>+f.max)return error.textContent='Batas terbalik pada '+key(f);
-      if(f.type==='relation'&&!cols.some(x=>id(x)===f.collection&&x.type==='list'))return error.textContent='Periksa koleksi relasi '+key(f);
+      if(f.type==='computed'){
+        const m=formulaParts(f.formula);
+        if(!m||[m[1],m[3]].some(k=>isNaN(k)&&!c.fields.some(x=>key(x)===k&&x.type!=='computed')))return error.textContent='Periksa rumus '+key(f);
+      }
+      if(['multiRelation','relation'].includes(f.type)&&!cols.some(x=>id(x)===f.collection&&x.type==='list'))return error.textContent='Periksa koleksi relasi '+key(f);
     }
     commit.disabled=true;body.inert=true;
     d.querySelectorAll('input,select').forEach(n=>n.disabled=true);

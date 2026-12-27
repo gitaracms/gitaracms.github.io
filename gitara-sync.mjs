@@ -2,7 +2,7 @@ import {readdir,readFile,writeFile,lstat,mkdir,rename,unlink} from 'node:fs/prom
 import {resolve,dirname,posix} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {parseFragment} from 'parse5';
-import {imageKey} from './gitara-pages.js';
+import {imageKey,conditionKeys} from './gitara-pages.js';
 
 const skip=new Set(['.git','node_modules','vendor','dist','build','coverage','target','storage','data','public/assets']);
 const valid=k=>/^[a-zA-Z_][\w-]*$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
@@ -37,9 +37,9 @@ function infer(value,key){
 function describe(key,value,options={}){
   if(!valid(key))throw Error('Nama field tidak valid: '+key);
   const type=options.type||infer(value,key);
-  if(!'text richtext markdown textarea image file gallery tags number currency select boolean time date repeater url email color rating multiselect relation range audio video slug'.split(' ').includes(type))throw Error('Tipe tidak didukung: '+type);
+  if(!'text richtext markdown textarea image file gallery tags number currency select boolean time date repeater url email color rating multiselect relation range audio video slug computed multiRelation phone code percentage embed icon dateRange timeRange schedule location social link keyValue table unit dimension duration gradient nestedRepeater'.split(' ').includes(type))throw Error('Tipe tidak didukung: '+type);
   const field={label:label(key),...options,key,type};
-  if(field.when&&!valid(field.when.split('=')[0]))throw Error('Kondisi tidak valid: '+field.when);
+  if(field.when&&conditionKeys(field.when).some(k=>!valid(k)))throw Error('Kondisi tidak valid: '+field.when);
   if(type==='repeater'){
     if(!Array.isArray(value))throw Error('Nilai repeater harus array: '+key);
     const keys=new Set(value.flatMap(row=>Object.keys(row)));
@@ -84,6 +84,7 @@ export function discover(source,file,config={},images=false){
       const opts={};
       if(a['data-gitara-label'])opts.label=a['data-gitara-label'];
       else if(auto&&!a['data-gitara'])opts.label=a.alt||posix.basename(src);
+      if(a['data-gitara-formula'])opts.formula=a['data-gitara-formula'];
       if(a['data-gitara-if'])opts.when=a['data-gitara-if'];
       let value=a['data-gitara-value']??(tag==='img'?src:tag==='a'?a.href||'':textOf(n).trim());
       const explicit=overrides[key]?.type||a['data-gitara-type'];
@@ -97,7 +98,7 @@ export function discover(source,file,config={},images=false){
         value=source.slice(n.sourceCodeLocation.startTag.endOffset,n.sourceCodeLocation.endTag.startOffset).trim();
       if(Object.hasOwn(config.defaults||{},key))value=config.defaults[key];
       else if(/[{}]|<\?/.test(value))throw Error(file+': isi defaults untuk ekspresi '+key);
-      else if(['boolean','number','currency','gallery','tags','repeater'].includes(opts.type))value=JSON.parse(value);
+      else if(['boolean','number','currency','gallery','tags','repeater','multiselect','multiRelation','dateRange','timeRange','gradient','dimension','unit','social','location','link','schedule','keyValue','table','duration','nestedRepeater'].includes(opts.type))value=JSON.parse(value);
       if((tag==='img'||tag==='a')&&typeof value==='string'&&value&&!/^(?:[a-z]+:|\/)/i.test(value)&&/\.html?$/i.test(file))
         value=posix.normalize(posix.join(posix.dirname(file.replace(/^public\//,'')),value));
       add(key,value,opts);
@@ -107,7 +108,7 @@ export function discover(source,file,config={},images=false){
   visit(parseFragment(source,{sourceCodeLocationInfo:true}));
   for(const [key,value] of Object.entries(config.defaults||{}))if(!Object.hasOwn(data,key))add(key,value);
   if(!fields.length)return null;
-  for(const f of fields)if(f.when&&!Object.hasOwn(data,f.when.split('=')[0]))throw Error('Field kondisi tidak ada: '+f.when);
+  for(const f of fields)if(f.when&&conditionKeys(f.when).some(k=>!Object.hasOwn(data,k)))throw Error('Field kondisi tidak ada: '+f.when);
   route=safeRoute(route||inferRoute(file));
   if(/[\[\]:*]/.test(route))throw Error(file+': petakan URL dinamis di gitara.routes.json');
   const id='page_'+createHash('sha256').update(route).digest('hex').slice(0,16);
@@ -181,6 +182,7 @@ export async function sync(root,{images=false,'dry-run':dry=false}={}){
         else{
           delete existing.inactive;
           if(existing.type!==f.type)throw Error('Perubahan tipe perlu migrasi: '+col.route+' '+f.key);
+          if(f.formula)existing.formula=f.formula;
           if(f.when)existing.when=f.when;else delete existing.when;
           if(f.type==='repeater')mergeNested(existing,f);
         }

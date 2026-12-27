@@ -24,7 +24,7 @@ a{color:#ffda60}header{display:flex;justify-content:space-between;align-items:ce
 <div id="widget"></div>
 <script type="module">
 import {starters} from './core/starters.js?v=public3';
-import {mountGitara,withFeatures,resolveSchema} from './gitara-forms.js?v=expand1';
+import {mountGitara,withFeatures,resolveSchema} from './gitara-forms.js?v=work2';
 const presets=document.querySelector('#presets');
 const widget=document.querySelector('#widget');
 starters.forEach(p=>presets.add(new Option(p.label,p.id)));
@@ -34,7 +34,7 @@ function setup(){
   p=withFeatures(starters.find(x=>x.id===presets.value));
   const box=document.querySelector('#switches');
   box.replaceChildren();
-  const names={showcase:'Kartu konten',perKg:'Harga per kg','projects.role':'Peran proyek','menu.allergens':'Alergen','programs.startDate':'Tanggal mulai','services.turnaround':'Estimasi pengerjaan','halaman.actionUrl':'Tautan tindakan',pricing:'Daftar paket',forms:'Formulir',contacts:'Kontak',price:'Harga',stock:'Stok',variants:'Varian',cart:'Keranjang',reservation:'Reservasi',whatsappOrder:'WhatsApp',emailOrder:'Email',extras:'Topping',weight:'Berat',search:'Pencarian',quota:'Kuota',resume:'CV'};
+  const names={directory:'Koleksi pendukung',showcase:'Kartu konten',perKg:'Harga per kg','projects.role':'Peran proyek','menu.allergens':'Alergen','programs.startDate':'Tanggal mulai','services.turnaround':'Estimasi pengerjaan','halaman.actionUrl':'Tautan tindakan',pricing:'Daftar paket',forms:'Formulir',contacts:'Kontak',price:'Harga',stock:'Stok',variants:'Varian',cart:'Keranjang',reservation:'Reservasi',whatsappOrder:'WhatsApp',emailOrder:'Email',extras:'Topping',weight:'Berat',search:'Pencarian',quota:'Kuota',resume:'CV'};
   for(const [key,on] of Object.entries(p.schema.features)){
     const label=document.createElement('label'),input=document.createElement('input');
     input.type='checkbox';input.checked=on;
@@ -55,20 +55,24 @@ async function draw(){
     detail.append(title,col.fields.map(f=>f.label).join(' · '));menuBox.append(detail);
   }
   if(!menuBox.children.length)menuBox.textContent='Semua menu dinonaktifkan.';
-  const config={...p.data.at(-1),name:'Ruang Contoh',enabled:true,reservation:p.id==='restaurant',channels:[
+  const config={...p.data.at(-1),name:'Ruang Contoh',shipping:[{area:'Surabaya',fee:10000,perKg:2000}],tableNumber:true,serviceRate:5,taxRate:10,enabled:true,reservation:p.id==='restaurant',channels:[
     {type:'WhatsApp',label:'Admin',target:'12025550123'},
     {type:'Email',label:'Informasi',target:'demo@example.org'},
     {type:'Instagram',target:'https://example.org/'}]};
-  const products=[{title:'Heiwa Growth',category:'Pakan koi',price:150000,stock:25,salePrice:135000,tiers:[{qty:10,unit:110000}],bulkMin:5,bulkPrice:120000,variants:[{name:'3 mm · 1 kg',weight:1000},{name:'5 mm · 1 kg',weight:1000}]},{title:'Heiwa Color',price:95000,stock:8,weight:500,category:'Pakan koi'}];
-  const menu=[{title:'Nasi goreng',spice:['Ringan','Pedas'],calories:450,allergens:['Kedelai','Telur'],price:15000,extras:[{name:'Telur',price:4000},{name:'Ayam',price:6000}]},{title:'Es teh',price:5000}];
+  const products=[{title:'Heiwa Growth',compare:true,wishlist:true,specs:[{label:'Ukuran',value:'3 dan 5 mm'}],qr:true,productUrl:'https://example.org/growth',category:'Pakan koi',price:150000,stock:25,salePrice:135000,tiers:[{qty:10,unit:110000}],bulkMin:5,bulkPrice:120000,variants:[{name:'3 mm · 1 kg',weight:1000},{name:'5 mm · 1 kg',weight:1000}]},{title:'Heiwa Color',compare:true,unitSize:500,unitName:'g',price:95000,stock:8,weight:500,category:'Pakan koi'}];
+  const menu=[{title:'Nasi goreng',branchPrices:[{branch:'Jombang',price:14000}],spice:['Ringan','Pedas'],calories:450,allergens:['Kedelai','Telur'],price:15000,extras:[{name:'Telur',price:4000},{name:'Ayam',price:6000}]},{title:'Es teh',sugar:['Normal','Setengah','Tanpa gula'],ice:['Normal','Sedikit','Tanpa es'],price:5000}];
   const locations=[{name:'Surabaya'},{name:'Jombang'}];
-  await mountGitara(widget,{data:{schema:p.schema,config,products,menu,locations,projects:[{title:'Ruang Baca',year:2026,impact:'Waktu pencarian turun 25%',role:'Desainer produk',tags:['Figma','React'],demo_url:'https://example.org/'}],
-    pricing:[{title:'Pro',promo:'Konsultasi gratis',price:125000,annual:1200000,benefits:['3 pengguna','Dukungan email']}],
-    services:[{title:'Desain website',coverage:['Surabaya','Jombang'],turnaround:'7 hari kerja',price:1250000}],
-    articles:[{title:'Mengenal Gitara',series:'Mulai di sini',author:'Tim Ruang',summary:'Menulis konten dari Studio',body:'Pilih website, buka menu Artikel, lalu simpan tulisanmu.'}],
-    programs:[{title:'Desain UI',syllabus:['Wireframe','Prototipe'],duration:'8 minggu',quota:20,startDate:'2027-03-01',price:350000}],
-    guides:[{title:'Membuat proyek',notice:'Gunakan Node.js 22',version:'1.0',body:'Jalankan dari folder Gitara.',code:'node gitara.mjs init ../situs --preset portfolio'}],
-    halaman:[{badge:'Terbuka',title:'Agenda komunitas',description:'Diskusi desain setiap Sabtu',actionUrl:'https://example.org/'}]}});
+  await mountGitara(widget,{data:{schema:p.schema,config,products,menu,locations,
+    profile:{name:'Arga',availability:'Freelance',testimonials:[{name:'Nara',role:'Editor',body:'Pembaca kini lebih cepat menemukan buku.'}]},
+    jobs:[{title:'Desainer visual',applyEmail:'karier@example.org'}],
+    authors:[{name:'Tim Ruang',description:'Tim editorial'}],teachers:[{name:'Nara',specialty:'Desain interaksi'}],
+    api:[{title:'Daftar buku',method:'GET',endpoint:'/books'}],changelog:[{title:'Rilis awal',version:'1.0'}],projects:[{title:'Ruang Baca',metrics:[{label:'Buku terindeks',value:'2.400'}],timeline:[{title:'Riset pembaca',date:'2026-03-01'}],year:2026,impact:'Waktu pencarian turun 25%',role:'Desainer produk',tags:['Figma','React'],demo_url:'https://example.org/'}],
+    pricing:[{title:'Pro',ctaLabel:'Pilih Pro',link:'https://example.org/pro',comparison:[{label:'Kapasitas',value:'10 GB'}],promo:'Konsultasi gratis',price:125000,annual:1200000,benefits:['3 pengguna','Dukungan email']}],
+    services:[{title:'Desain website',estimateUnit:'halaman',coverage:['Surabaya','Jombang'],turnaround:'7 hari kerja',price:1250000}],
+    articles:[{title:'Mengenal Gitara',bookmark:true,readingProgress:true,toc:true,showRelated:true,category:'Tutorial',series:'Mulai di sini',author:'Tim Ruang',summary:'Menulis konten dari Studio',body:'<h2>Menulis</h2>Pilih website, buka menu Artikel, lalu simpan tulisanmu.'},{title:'Menambahkan media',category:'Tutorial',series:'Mulai di sini',body:'Buka pustaka media.'}],
+    programs:[{title:'Desain UI',comparePrograms:true,instructor:'Nara',progress:true,curriculum:[{title:'Dasar desain',lessons:[{title:'Mengenal wireframe'}]}],quiz:[{question:'Apa fungsi wireframe?',choices:['Merancang tata letak','Menyimpan data'],answer:'Merancang tata letak'}],syllabus:['Wireframe','Prototipe'],duration:'8 minggu',quota:20,startDate:'2027-03-01',price:350000}],
+    guides:[{title:'Membuat proyek',path:'Panduan/Instalasi',exampleHtml:'<h2>Halo Gitara</h2>',snippets:[{language:'javascript',code:'const preset = "portfolio";'},{language:'json',code:'{"preset":"portfolio"}'}],notice:'Gunakan Node.js 22',version:'1.0',body:'Jalankan dari folder Gitara.',code:'node gitara.mjs init ../situs --preset portfolio'}],
+    halaman:[{badge:'Terbuka',title:'Agenda komunitas',attributes:[{label:'Lokasi',value:'Surabaya'}],sections:[{title:'Rincian acara',body:'Diskusi pukul 09.00',links:[{label:'Lihat jadwal',url:'https://example.org'}]}],description:'Diskusi desain setiap Sabtu',actionUrl:'https://example.org/'}]}});
   const root=widget.shadowRoot;
   const lock=()=>root.querySelectorAll('a[href]').forEach(a=>{a.removeAttribute('href');a.textContent+=' (demo)'});
   lock();

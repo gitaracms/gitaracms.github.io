@@ -4,10 +4,42 @@ export function imageKey(src){
   for(const c of src)h=Math.imul(h^c.codePointAt(0),16777619);
   return 'img_'+(h>>>0).toString(36);
 }
+// Conditions use OR groups of AND tests. Never evaluate site-provided code.
+function parseCondition(rule){
+  return String(rule).split('||').map(group=>group.split('&&').map(part=>
+    part.trim().match(/^([^!<>=&|\s]+)\s*(?:(!=|>=|<=|==|=|>|<)\s*(.*))?$/)));
+}
+export function conditionKeys(rule){
+  return parseCondition(rule).flat().map(test=>test?.[1]||'');
+}
 export function matchesWhen(rule,data){
   if(!rule)return true;
-  const [key,...value]=rule.split('=');
-  return Object.hasOwn(data,key)&&(value.length?String(data[key])===value.join('='):!!data[key]);
+  return parseCondition(rule).some(group=>group.every(test=>{
+    if(!test||!data||!Object.hasOwn(data,test[1]))return false;
+    const [,name,op,right]=test,left=data[name];
+    if(!op)return !!left;
+    if(op==='!=')return String(left)!==right;
+    if(op==='='||op==='==')return String(left)===right;
+    if(left==null||String(left).trim()===''||!right)return false;
+    const a=Number(left),b=Number(right);
+    if(!Number.isFinite(a)||!Number.isFinite(b))return false;
+    return op==='>'?a>b:op==='<'?a<b:op==='>='?a>=b:a<=b;
+  }));
+}
+// A formula has exactly two operands, each a local field name or decimal.
+export function formulaParts(expr){
+  return String(expr).match(/^\s*([A-Za-z_]\w*|-?\d+(?:\.\d+)?)\s*([+*/-])\s*([A-Za-z_]\w*|-?\d+(?:\.\d+)?)\s*$/);
+}
+export function calculate(expr,row){
+  const parts=formulaParts(expr);
+  if(!parts)return '';
+  const operand=x=>{
+    const v=/^[A-Za-z_]/.test(x)?(Object.hasOwn(row,x)?row[x]:null):x;
+    return (typeof v==='number'||typeof v==='string'&&v.trim())?Number(v):NaN;
+  };
+  const a=operand(parts[1]),b=operand(parts[3]);
+  const n=parts[2]==='+'?a+b:parts[2]==='-'?a-b:parts[2]==='*'?a*b:a/b;
+  return Number.isFinite(n)?+n.toFixed(10):'';
 }
 export function activePages(schema){
   if(!schema?.collections?.some?.(c=>c?.generatedBy==='gitara-sync'))return schema;
@@ -37,9 +69,10 @@ async function bind(root,fields,data,base){
     originalKeys.set(node,key);
     if(field.off){node.hidden=true;continue}
     if(field.when)node.hidden=!matchesWhen(field.when,data);
+    if(field.type==='computed'){node.textContent=String(calculate(field.formula,data));continue}
     if(!Object.hasOwn(data,key))continue;
     const value=data[key];
-    if(field.type==='repeater'&&node.hasAttribute('data-gitara-each')){
+    if(Array.isArray(value)&&field.fields&&node.hasAttribute('data-gitara-each')){
       if(!templates.has(node))templates.set(node,node.querySelector('template')?.content);
       const template=templates.get(node);
       if(!template||!Array.isArray(value))continue;

@@ -50,6 +50,51 @@ Studio menyimpan ID pilihan. Situs membaca ID itu untuk mencari record terkait. 
 
 Situs lama tetap menggunakan skemanya. Untuk mengadopsi fitur, bandingkan dengan preset baru di folder terpisah, gabungkan field dan flag yang diperlukan lalu perbarui salinan `gitara-forms.js` jika memakai widget. Jangan timpa file konten. Jadwal memakai tanggal lokal pengunjung ketika widget dimuat. Draf dan konten terjadwal tetap bisa dibaca dari JSON publik. Jangan masukkan rahasia, data pelanggan atau transaksi.
 
+## Alat edit dan riwayat
+
+- **Urungkan / Ulangi** menelusuri hingga 50 perubahan sebelum penyimpanan. Pada daftar, tekan **Terapkan Item** dahulu. Gunakan Ctrl/Cmd + Z atau Shift + Z di luar kolom input, dan Ctrl/Cmd + S untuk menyimpan.
+- Seret item untuk mengurutkan atau gunakan panah di ponsel. Pilih beberapa item untuk mengubah satu atribut atau menghapusnya setelah konfirmasi. Periksa kunci unik hasil duplikasi sebelum menyimpan.
+- **Cari semua** membaca setiap koleksi aktif saat diminta. **Riwayat** menampilkan hingga 20 commit untuk file aktif. Memuat versi lama mengganti isi editor. Tinjau perubahan lalu simpan untuk membuat commit baru. Untuk Markdown, yang dipulihkan hanya isi, sedangkan front matter mengikuti file saat ini.
+- **Draf lokal** bersifat opsional dan disimpan di browser per repo, cabang dan file. Hindari pada perangkat bersama. Pemulihan memerlukan revisi dan struktur field yang sama. Unggahan media tertunda tidak masuk draf. Simpan ke GitHub atau nonaktifkan draf untuk membersihkannya.
+
+## Field dinamis
+
+Contoh konfigurasi untuk satu koleksi di `data/schema.json`:
+
+```json
+[
+  {"key":"qty","label":"Jumlah","type":"number","min":1},
+  {"key":"price","label":"Harga","type":"currency","min":0},
+  {"key":"subtotal","label":"Subtotal","type":"computed","formula":"price * qty"},
+  {"key":"note","label":"Catatan","type":"text","when":"qty>=5 && price>0 || qty>=20"},
+  {"key":"speakers","label":"Pembicara","type":"multiRelation","collection":"people","valueKey":"id","labelKey":"name"}
+]
+```
+
+Kondisi mendukung `=`, `!=`, perbandingan numerik, `&&` lalu `||`. Rumus menerima dua operand numerik berupa nama field atau konstanta dan satu operator `+`, `-`, `*`, atau `/`. Pembagian nol memberi nilai kosong. Untuk HTML hasil sync gunakan `data-gitara-type="computed" data-gitara-formula="price * qty"`.
+
+- Input langsung meliputi `phone`, `percentage`, `icon`, `code`, `embed`, `multiRelation`, dan `computed`. Embed memvalidasi tautan YouTube, Vimeo, atau Google Maps. Field teks mendukung format email, URL, angka dan slug.
+- Di **Struktur konten**, opsi `dateRange`, `timeRange`, `gradient`, `schedule`, `location`, `social`, `link`, `keyValue`, `table`, `unit`, `dimension`, `duration`, dan `nestedRepeater` membuat repeater dengan kolom awal. Nilainya berupa array objek. Tambahkan satu baris untuk satu rentang atau ukuran.
+- **Gunakan ulang struktur** menyalin, mengekspor atau mengimpor definisi field satu koleksi. Kunci yang sudah ada dipertahankan. Folder unggahan, kredensial, path koleksi dan isi konten tidak ikut diekspor.
+
+## Widget sembilan preset
+
+| Preset | Contoh penggunaan |
+| --- | --- |
+| Portfolio | Bandingkan gambar, tampilkan metrik dan tahapan proyek. Muat statistik repo publik dengan klik. Tambahkan pilihan CV dari lokasi PDF di pustaka, testimoni dan masa berlaku sertifikat. |
+| Landing | Atur periode promo dan pengumuman, hitung mundur, tombol CTA, perangkat sasaran, perbandingan paket dan harga tahunan. |
+| Company | Tampilkan tim, kantor, peta, klien, lowongan via email, brosur, perjalanan perusahaan dan estimasi harga per satuan. |
+| Blog | Aktifkan daftar isi dari h2/h3, progres baca, penanda lokal, revisi, profil penulis serta navigasi seri dan artikel terkait. |
+| Catalog | Atur jadwal diskon, paket, satuan, spesifikasi, perbandingan, favorit lokal, QR produk dan tarif kirim. |
+| Restaurant | Pilih jadwal, cabang dan harga dasar per cabang, gula, es, paket, gizi, pajak dan layanan. URL meja memakai `?table=4`. |
+| Docs | Gunakan jalur seperti `Mulai/Instalasi`, pencarian, tab kode, catatan, API, changelog dan contoh HTML dalam sandbox tanpa skrip. Untuk diagram, berikan fungsi `diagramRenderer` milik situs yang menerima teks Mermaid dan mengembalikan SVG. Secara default widget menampilkan sumber diagram. |
+| Education | Tambahkan modul, pelajaran, progres lokal, kuis latihan, syarat, pengajar, perbandingan, jadwal dan periode tautan pendaftaran. |
+| Custom | Susun bagian konten, tautan bertingkat, atribut, kolom dan relasi sendiri. |
+
+Tarif kirim dihitung dari biaya dasar ditambah tarif per kilogram yang dibulatkan ke atas sesuai berat dalam gram. Layanan dan pajak masing-masing dihitung dari subtotal. Gunakan placeholder `{total}` untuk menyertakan estimasi ini pada pesan. Harga varian dan promo tetap berlaku. Jam menu mengikuti zona IANA yang diatur, dengan default Asia/Jakarta. Favorit dan progres tersimpan hanya di perangkat pengunjung. Isi formulir tidak ditulis ke GitHub.
+
+Untuk membuat ulang feed sebelum deploy blog, jalankan `node gitara.mjs rss ../blog --site https://example.org/ --title "Artikel"`. Perintah ini menulis ulang `rss.xml` dari `data/articles.json` dan melewati draf serta artikel yang belum waktunya tayang. Gunakan `--dry-run` untuk memeriksa jumlah artikel. Jalankan ulang saat artikel terjadwal mulai tayang.
+
 ## Alur kerja
 
 [![Alur Gitara dari menghubungkan repositori, membaca skema, mengedit draf, membuat commit hingga menerbitkan website melalui GitHub Pages](./gitara-workflow.png)](https://gitaracms.github.io/gitara-workflow.html)
@@ -467,7 +512,7 @@ Pengguna menambahkan workspace (label, owner, repo, branch, `liveUrl`, PAT). Daf
 
 - **Baca**: `getJSON(path)` mengambil file lewat GitHub Contents API dan menyimpan `sha` di memori (`shaCache`) untuk mencegah konflik update.
 - **Tulis**: `saveJSON(path, data)` meng-encode Base64 (aman UTF-8) lalu melakukan commit via `PUT /contents/{path}`.
-- **Draft & Simpan**: perubahan pada halaman `single` maupun `list` (tambah/edit/hapus/urutkan item, pilih gambar/PDF, tambah/hapus gambar galeri) hanya mengubah data di layar. Commit terjadi sekali saat **Simpan Perubahan**.
+- **Draft & Simpan**: perubahan pada halaman `single` maupun `list` (tambah/edit/hapus/urutkan item, pilih gambar/PDF, tambah/hapus gambar galeri) mengubah data di layar dan draf perangkat jika diaktifkan. Commit terjadi sekali saat **Simpan Perubahan**.
 - **Media**: file yang dipilih ditahan di memori (`pendingUploads`) dengan pratinjau lokal. Saat **Simpan Perubahan**, `flushPendingUploads(data)` hanya mengunggah file yang path-nya masih dipakai di data final, ke `<folder>/<timestamp>-<nama-aman>`. Jadi file yang dibatalkan/dihapus sebelum simpan tidak pernah masuk repo.
 - **Batas ukuran**: gambar dan item galeri maks. 5 MB per file; dokumen (`file`) maks. 20 MB.
 - **Hapus file**: `deleteFile(path)` menghapus file dari repo target (dipanggil manual, bukan otomatis dari form).
@@ -630,7 +675,7 @@ Sumber aktif adalah branch `main` pada folder root. Jika memakai workflow `.gith
 
 ## Fitur tampilan per preset
 
-[Coba demo interaktif](https://gitaracms.github.io/forms-demo.html?v=cards3). Pilih jenis website dan buka simulasi untuk menguji pengaruh setiap sakelar. CLI dan Studio mengaktifkan opsi berikut pada inisialisasi baru. Data tampilan tetap dapat dibaca ketika formulir pengunjung dimatikan.
+[Coba demo interaktif](https://gitaracms.github.io/forms-demo.html?v=work2). Pilih jenis website dan buka simulasi untuk menguji pengaruh setiap sakelar. CLI dan Studio mengaktifkan opsi berikut pada inisialisasi baru. Data tampilan tetap dapat dibaca ketika formulir pengunjung dimatikan.
 
 | Preset | Sumber | Tampilan |
 |---|---|---|

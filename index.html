@@ -111,10 +111,25 @@
   const LOG_MAX = 200;
 
   import { starters, initialize, customSite as customPreset } from './core/starters.js?v=public3';
-  import {activePages} from './gitara-pages.js?v=routes1';
-  import {builder,library,relations,validateRecord} from './studio-tools.js?v=expand1';
-  import {extendedTypes,mountFields,collectFields,mountConditions} from './studio-fields.js?v=expand1';
-  import {resolveSchema,withFeatures} from './gitara-forms.js?v=expand1';
+  import {activePages} from './gitara-pages.js?v=work2';
+  import {editing as createSession} from './studio-session.js?v=work2';
+  let editSession;
+  function resetEdits(){
+    editSession=createSession(state,renderView,openKey);
+  }
+  document.addEventListener('keydown',event=>{
+    if(!(event.ctrlKey||event.metaKey)||event.altKey||document.querySelector('dialog[open]')||!['single','list'].includes(state.viewStatus))return;
+    const key=event.key.toLowerCase();
+    if(key==='s'){
+      event.preventDefault();
+      if(state.viewStatus==='single')saveSingle();else saveList();
+    }else if(['z','y'].includes(key)&&!event.target.closest('input,textarea,[contenteditable]')){
+      event.preventDefault();editSession?.move(key==='y'||event.shiftKey?1:-1);
+    }
+  });
+  import {expandField,builder,library,relations,validateRecord} from './studio-tools.js?v=work2';
+  import {extendedTypes,mountFields,collectFields,mountConditions} from './studio-fields.js?v=work2';
+  import {resolveSchema,withFeatures} from './gitara-forms.js?v=work2';
 
   const state = {
     workspaces: [],
@@ -975,14 +990,15 @@
       used.add(key);
       const fields = (Array.isArray(c.fields) ? c.fields : []).map((f) => {
         if (!f || typeof f !== 'object') return null;
+        f=expandField(f);
         const fkey = String(f.key ?? f.name ?? '').trim();
         if (!fkey) return null;
         const typeRaw = String(f.type ?? 'text').trim().toLowerCase();
-        const type = FIELD_TYPES.includes(typeRaw) ? typeRaw : 'text';
+        const type = FIELD_TYPES.find(t=>t.toLowerCase()===typeRaw) || 'text';
         const folder = String(f.folder ?? '').trim().replace(/^\.?\/+|\/+$/g, '');
         const accept = String(f.accept ?? '').trim();
         const field = { key: fkey, label: String(f.label ?? fkey), type };
-        for(const prop of ['required','min','max','section','collection','valueKey','labelKey'])
+        for(const prop of ['format','formula','required','min','max','section','collection','valueKey','labelKey'])
           if(Object.hasOwn(f,prop))field[prop]=f[prop];
         if(['audio','video'].includes(type)){field.type='file';field.accept=type+'/*'}
         if(typeof f.when==="string")field.when=f.when;
@@ -1226,12 +1242,8 @@
     const index = Number(button.dataset.index);
     const paths = readGalleryPaths(wrapper);
     if (!Number.isInteger(index) || index < 0 || index >= paths.length) return;
-    const [removed] = paths.splice(index, 1);
-    if (removed && state.pendingUploads[removed]) {
-      const entry = state.pendingUploads[removed];
-      if (entry && entry.url) { try { URL.revokeObjectURL(entry.url); } catch { /* diabaikan */ } }
-      delete state.pendingUploads[removed];
-    }
+    paths.splice(index, 1);
+    // Keep the pending file available for undo until save or navigation.
     writeGalleryPaths(wrapper, paths, { dirty: true });
   }
   function matchesAccept(file, accept) {
@@ -1578,6 +1590,9 @@
       case 'workflow': renderWorkflowView(); break;
       default: renderEmptyView(); break;
     }
+    if(['list','single'].includes(state.viewStatus)){
+      editSession?.mount($('view-root'));updateDirtyUI();
+    }
     wireImageFallback($('view-root'));
   }
   function retryCurrentView() {
@@ -1613,6 +1628,7 @@
   function markDirty() {
     if ((state.viewStatus !== 'single' && state.viewStatus !== 'list') || !state.cms || state.savingSingle) return;
     state.dirty = true;
+    editSession?.record();
     updateDirtyUI();
   }
   function renderSingleView() {
@@ -1683,19 +1699,22 @@
     setButtonBusy(btn, true, 'Menyimpan...');
     log(`Menyimpan ${col.label} ke ${col.file}...`, 'step');
     try {
+      $('view-root').inert=true;
       await flushPendingUploads(payload);
       if (col.markdown) await state.cms.saveText(col.file, joinMarkdown(col.original,payload.body));
       else await state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
       state.singleData = payload;
       state.dirty = false;
+      editSession?.clear();clearPendingUploads();resetEdits();renderView();
       log(`${col.label} tersimpan (${col.file}).`, 'success');
       toast('Perubahan tersimpan', `${col.label} berhasil di-commit ke repo.`, 'success', 3600);
     } catch (err) {
-      const msg = describeError(err);
+      const msg = /409|sha does not match|does not match.*sha/i.test(err.message)?'File berubah di GitHub. Salin perubahanmu sebelum memuat ulang versi terbaru.':describeError(err);
       log(`Gagal menyimpan ${col.label}: ${msg}`, 'error');
       toast('Gagal menyimpan', msg, 'error', 6000);
     } finally {
       state.savingSingle = false;
+      $('view-root').inert=false;
       if (btn) setButtonBusy(btn, false);
       updateDirtyUI();
     }
@@ -1830,17 +1849,20 @@
     updateDirtyUI();
     log(`Menyimpan ${col.label} ke ${col.file}...`, 'step');
     try {
+      $('view-root').inert=true;
       await flushPendingUploads(payload);
       await state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
       state.dirty = false;
+      editSession?.clear();clearPendingUploads();resetEdits();renderView();
       log(`${col.label} tersimpan (${col.file}).`, 'success');
       toast('Perubahan tersimpan', `${col.label} berhasil di-commit ke repo.`, 'success', 3600);
     } catch (err) {
-      const msg = describeError(err);
+      const msg = /409|sha does not match|does not match.*sha/i.test(err.message)?'File berubah di GitHub. Salin perubahanmu sebelum memuat ulang versi terbaru.':describeError(err);
       log(`Gagal menyimpan ${col.label}: ${msg}`, 'error');
       toast('Gagal menyimpan', msg, 'error', 6000);
     } finally {
       state.savingSingle = false;
+      $('view-root').inert=false;
       if (btn) setButtonBusy(btn, false);
       updateDirtyUI();
     }
@@ -2258,7 +2280,7 @@
         state.listData = Array.isArray(data) ? data.map((it) => (it && typeof it === 'object' ? { ...it } : it)) : [];
         state.viewStatus = 'list';
       }
-      renderView();
+      resetEdits();renderView();
       log(`${col.label} dimuat${data == null ? ' (file belum ada, akan dibuat saat simpan)' : ''}.`, data == null ? 'warn' : 'success');
     } catch (err) {
       if (seq !== state.viewSeq) return;

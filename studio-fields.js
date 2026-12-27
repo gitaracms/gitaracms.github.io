@@ -1,5 +1,5 @@
-import {advanced,extraTypes} from './studio-tools.js?v=expand1';
-import {matchesWhen} from './gitara-pages.js?v=routes1';
+import {advanced,extraTypes} from './studio-tools.js?v=work2';
+import {matchesWhen,calculate} from './gitara-pages.js?v=work2';
 function repeat(host,field,value,change){
     const box=element('div','repeat-box');
     host.append(box);
@@ -137,16 +137,24 @@ export function collectFields(container, fields, base) {
     if(empty && !Object.hasOwn(base??{},key))delete values[key];
     else if(empty && base?.[key]===null)values[key]=null;
   });
+  for(const f of fields)if(f.type==='computed'){
+    const n=calculate(f.formula,values);
+    if(n!==''||Object.hasOwn(values,f.key))values[f.key]=n;
+  }
   return values;
 }
 
 
 export function mountConditions(form,fields,base){
-  if(!fields.some(f=>f.when))return;
+  if(!fields.some(f=>f.when||f.type==='computed'))return;
   const controls=[...form.querySelectorAll('[data-field]')];
   const refresh=()=>{
     const data=collectFields(form,fields,base);
     for(const f of fields){
+      if(f.type==='computed'){
+        const out=controls.find(c=>c.dataset.field===f.key)?.nextElementSibling;
+        if(out)out.textContent=String(data[f.key]??'—');
+      }
       if(!f.when)continue;
       const group=controls.find(c=>c.dataset.field===f.key)?.closest('.field-group');
       if(group){

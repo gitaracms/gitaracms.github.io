@@ -146,6 +146,11 @@ node gitara.mjs sync ../website</code></pre>
 <pre><code>node gitara.mjs list
 node gitara.mjs init ../website --preset portfolio --dry-run</code></pre>
 </div></article>
+<article id="struktur"><div><span class="n">Studio</span><h2>Perluas konten</h2>
+<details open><summary>1 · Struktur konten</summary><p>Pilih koleksi → + Field → masukkan kunci unik → pilih jenis input → Tambah field. Atur bagian dan urutan. Untuk relasi, isi ID koleksi daftar dan nama kunci unik. Simpan struktur lalu hubungkan field ke komponen website.</p></details>
+<details><summary>2 · Pustaka media</summary><p>Di editor gambar, galeri, PDF, audio atau video, klik Pilih dari pustaka. Cari nama file, pilih, lalu simpan konten. Unggahan dari menu Pustaka media langsung masuk ke repo.</p></details>
+<details><summary>3 · Fitur per preset</summary><p><a href="./forms-demo.html">Coba sembilan preset</a>. Situs lama perlu menambahkan field pilihan ke skema dan memperbarui widget untuk memakai fitur baru. Penjadwalan mengikuti tanggal perangkat pengunjung. Draf tetap ada dalam JSON publik.</p></details>
+</div></article>
 <article id="bantuan"><div><span class="n">04 / Bantuan</span><h2>Kendala umum</h2></div><div>
 <details><summary>Repo tidak muncul atau gagal disimpan</summary><p>Periksa pemilik, nama repo, branch, masa berlaku token dan izin tulis Contents. Jika branch dilindungi, gunakan branch yang mengizinkan perubahan dan ikuti proses peninjauan repo.</p></details>
 <details><summary>Menu atau kolom berbeda dari contoh</summary><p>Studio membaca <code>data/schema.json</code> dari branch pilihan. Pastikan koleksi memiliki file dan field yang tepat. Muat ulang setelah perubahan skema tersimpan.</p></details>

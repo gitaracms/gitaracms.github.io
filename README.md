@@ -22,6 +22,34 @@ Dari kiri ke kanan, **tambahkan website**, **pilih koleksi**, lalu **edit proyek
 
 _Screenshot diambil dari Gitara Studio dengan data contoh preset Portfolio. Menu dan kolom mengikuti skema masing-masing website._
 
+## Struktur konten dan media
+
+Buka **Struktur konten** di Studio. Pilih koleksi atau buat koleksi baru, lalu klik **+ Field**. Beri kunci tetap, misalnya `warna`, pilih jenis input dan atur label, bagian, urutan, batas nilai atau panjang, serta kondisi seperti `status=Aktif`. Simpan struktur untuk memperbarui `data/schema.json`. File koleksi baru dibuat saat konten pertama disimpan. Hubungkan kunci baru ke komponen situs agar tampil di halaman publik. Untuk halaman hasil sync, tetap deklarasikan field di sumber halaman agar tidak dinonaktifkan saat sync berikutnya.
+
+**Pustaka media** membaca cabang aktif. Cari file dan salin lokasinya atau gunakan **Pilih dari pustaka** di editor. Unggah langsung dari pustaka membuat commit media tersendiri. Pengaturan opsional `"studio":{"schema":false,"media":false}` menyembunyikan kedua alat tersebut.
+
+Input tambahan mencakup `color`, `email`, `slug`, `rating` (1–5), `range`, `multiselect`, `audio`, `video` dan `relation`. Contoh relasi ke koleksi daftar dengan kunci unik:
+
+```json
+{"key":"authorId","label":"Penulis","type":"relation","collection":"authors","valueKey":"id","labelKey":"title","required":true}
+```
+
+Studio menyimpan ID pilihan. Situs membaca ID itu untuk mencari record terkait. Hindari mengganti ID yang sudah dirujuk.
+
+| Preset | Tambahan pada [demo](https://gitaracms.github.io/forms-demo.html) |
+| --- | --- |
+| Portfolio | Tantangan, solusi, hasil proyek |
+| Landing | Pesan promo dengan awal dan akhir penayangan |
+| Company | Area dan hasil layanan |
+| Blog | Seri, draf, tanggal tayang |
+| Catalog | Label, estimasi prapesan dan harga bertingkat berdasarkan jumlah per varian |
+| Restaurant | Diet, kalori dan tingkat pedas per item pesanan |
+| Docs | Filter versi, catatan dan perubahan versi |
+| Education | Materi, tenggat dan beasiswa |
+| Custom | Label dan sorotan |
+
+Situs lama tetap menggunakan skemanya. Untuk mengadopsi fitur, bandingkan dengan preset baru di folder terpisah, gabungkan field dan flag yang diperlukan lalu perbarui salinan `gitara-forms.js` jika memakai widget. Jangan timpa file konten. Jadwal memakai tanggal lokal pengunjung ketika widget dimuat. Draf dan konten terjadwal tetap bisa dibaca dari JSON publik. Jangan masukkan rahasia, data pelanggan atau transaksi.
+
 ## Alur kerja
 
 [![Alur Gitara dari menghubungkan repositori, membaca skema, mengedit draf, membuat commit hingga menerbitkan website melalui GitHub Pages](./gitara-workflow.png)](https://gitaracms.github.io/gitara-workflow.html)

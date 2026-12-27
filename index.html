@@ -112,8 +112,9 @@
 
   import { starters, initialize, customSite as customPreset } from './core/starters.js?v=public3';
   import {activePages} from './gitara-pages.js?v=routes1';
-  import {extendedTypes,mountFields,collectFields,mountConditions} from './studio-fields.js?v=routes1';
-  import {resolveSchema,withFeatures} from './gitara-forms.js?v=cards3';
+  import {builder,library,relations,validateRecord} from './studio-tools.js?v=expand1';
+  import {extendedTypes,mountFields,collectFields,mountConditions} from './studio-fields.js?v=expand1';
+  import {resolveSchema,withFeatures} from './gitara-forms.js?v=expand1';
 
   const state = {
     workspaces: [],
@@ -981,6 +982,9 @@
         const folder = String(f.folder ?? '').trim().replace(/^\.?\/+|\/+$/g, '');
         const accept = String(f.accept ?? '').trim();
         const field = { key: fkey, label: String(f.label ?? fkey), type };
+        for(const prop of ['required','min','max','section','collection','valueKey','labelKey'])
+          if(Object.hasOwn(f,prop))field[prop]=f[prop];
+        if(['audio','video'].includes(type)){field.type='file';field.accept=type+'/*'}
         if(typeof f.when==="string")field.when=f.when;
         if (Array.isArray(f.excluded)) field.excluded=f.excluded;
         if (Array.isArray(f.options)) field.options=f.options;
@@ -1079,6 +1083,10 @@
       }
     }
     const sidebar = $('sidebar');
+    if(hasSchema)for(const root of [nav,mobile])if(root){
+      if(state.rawSchema?.studio?.schema!==false)root.append(navButton('__structure__','Struktur konten','layers'));
+      if(state.rawSchema?.studio?.media!==false)root.append(navButton('__media__','Pustaka media','upload'));
+    }
     if (sidebar) sidebar.classList.toggle('is-visible', hasSchema);
     $('open-nav').classList.toggle('available',hasSchema);
     renderNavActive();
@@ -1344,9 +1352,16 @@
   }
 
   /* ---------- Dynamic field rendering ---------- */
+  function renderFields(col,data,editor){
+    return col.fields.map((field,i)=>{
+      const title=field.section&&field.section!==col.fields[i-1]?.section
+        ? '<h3 class="sm:col-span-2 font-bold">'+escapeHtml(field.section)+'</h3>' : '';
+      return title+renderFieldHtml(field,data[field.key],{editor,span:editor==='single'});
+    }).join('');
+  }
   function renderFieldHtml(field, value, { editor = 'single', span = false } = {}) {
     const key = escapeHtml(field.key);
-    const label = escapeHtml(field.label || field.key);
+    const label = escapeHtml(field.label || field.key)+(field.required?' *':'');
     const id = `field-${editor}-${String(field.key).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     const isWide = span && (field.type==='repeater' || ['markdown','richtext'].includes(field.type) || field.type === 'textarea' || field.type === 'image' || field.type === 'file' || field.type === 'gallery');
     const wrapClass = `field-group${isWide ? ' sm:col-span-2' : ''}`;
@@ -1365,7 +1380,8 @@
             <input type="hidden" data-field="${key}" value="${escapeHtml(path)}">
             <input type="file" accept="${escapeHtml(field.accept||'image/*')}" class="hidden" data-media-file="${key}">
             <div class="flex flex-wrap gap-2">
-              <button type="button" class="btn btn-secondary btn-sm" data-media-pick>${icon('upload', 'h-3.5 w-3.5')}<span>Unggah Gambar</span></button>
+              ${state.rawSchema?.studio?.media===false?'':'<button type="button" class="btn btn-secondary btn-sm" data-library>Pilih dari pustaka</button>'}
+          <button type="button" class="btn btn-secondary btn-sm" data-media-pick>${icon('upload', 'h-3.5 w-3.5')}<span>Unggah Gambar</span></button>
               <button type="button" class="btn btn-ghost btn-sm" data-media-clear>${icon('trash', 'h-3.5 w-3.5')}<span>Hapus</span></button>
             </div>
             <p class="field-hint">${escapeHtml(field.accept || "Gambar")} · Maks. 5 MB. Tujuan <span class="font-mono">${escapeHtml(folder)}/</span> saat klik Simpan Perubahan.</p>
@@ -1383,6 +1399,7 @@
         <input type="file" accept="${escapeHtml(accept)}" class="hidden" data-media-file="${key}">
         <div data-file-preview>${renderFilePreviewHtml(path)}</div>
         <div class="mt-2 flex flex-wrap gap-2">
+          ${state.rawSchema?.studio?.media===false?'':'<button type="button" class="btn btn-secondary btn-sm" data-library>Pilih dari pustaka</button>'}
           <button type="button" class="btn btn-secondary btn-sm" data-media-pick>${icon('upload', 'h-3.5 w-3.5')}<span>${pdfOnly?'Unggah PDF':'Unggah file'}</span></button>
           <button type="button" class="btn btn-ghost btn-sm" data-media-clear>${icon('trash', 'h-3.5 w-3.5')}<span>Hapus</span></button>
         </div>
@@ -1397,6 +1414,7 @@
         <input type="file" accept="${escapeHtml(field.accept||'image/*')}" multiple class="hidden" data-media-file="${key}">
         <div class="flex flex-wrap gap-2" data-gallery-grid>${renderGalleryGridHtml(paths)}</div>
         <div class="mt-2 flex flex-wrap gap-2">
+          ${state.rawSchema?.studio?.media===false?'':'<button type="button" class="btn btn-secondary btn-sm" data-library>Pilih dari pustaka</button>'}
           <button type="button" class="btn btn-secondary btn-sm" data-media-pick>${icon('upload', 'h-3.5 w-3.5')}<span>Tambah Gambar</span></button>
         </div>
         <p class="field-hint">${escapeHtml(field.accept || "Gambar")} · Maks. 5 MB per file. Tujuan <span class="font-mono">${escapeHtml(folder)}/</span> saat klik Simpan Perubahan.</p>
@@ -1602,7 +1620,7 @@
     const col = state.collection;
     if (!root || !col) return;
     const data = state.singleData && typeof state.singleData === 'object' ? state.singleData : {};
-    const fieldsHtml = col.fields.map((field) => renderFieldHtml(field, data[field.key], { editor: 'single', span: true })).join('');
+    const fieldsHtml = renderFields(col,data,'single');
     root.innerHTML = `<section class="rounded-3xl border border-slate-200 bg-white shadow-sm">
       <div class="editor-head flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
         <div class="min-w-0">
@@ -1658,6 +1676,8 @@
     if (!form) return;
     const base = state.singleData && typeof state.singleData === 'object' ? state.singleData : {};
     const payload = collectFields(form, col.fields, base);
+    const issue=validateRecord(col.fields,payload);
+    if(issue)return toast('Periksa isian',issue,'warning');
     state.savingSingle = true;
     const btn = $('single-save');
     setButtonBusy(btn, true, 'Menyimpan...');
@@ -1834,7 +1854,7 @@
     if (!dialog || !col || !session) return;
     const isEdit = session.mode === 'edit';
     const base = isEdit && state.listData[session.index] && typeof state.listData[session.index] === 'object' ? state.listData[session.index] : {};
-    const fieldsHtml = col.fields.map((field) => renderFieldHtml(field, base[field.key], { editor: 'item', span: false })).join('');
+    const fieldsHtml = renderFields(col,base,'item');
     dialog.innerHTML = `<div class="dialog-shell">
       <div class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
         <div class="min-w-0">
@@ -1898,6 +1918,12 @@
     if (!form) return;
     const baseItem = session.mode === 'edit' && state.listData[session.index] && typeof state.listData[session.index] === 'object' ? state.listData[session.index] : {};
     const payload = collectFields(form, col.fields, baseItem);
+    const issue=validateRecord(col.fields,payload);
+    if(issue){
+      const error=$('item-form-error');
+      error.textContent=issue;error.classList.remove('hidden');error.scrollIntoView({block:'center'});
+      return;
+    }
     const next = Array.isArray(state.listData) ? state.listData.slice() : [];
     if (session.mode === 'edit') next[session.index] = payload; else next.push(payload);
     const editing = session.mode === 'edit';
@@ -2138,6 +2164,7 @@
         state.viewError = null;
         log('data/schema.json tidak ditemukan. Repo perlu diinisialisasi.', 'warn');
       } else {
+        state.rawSchema=rawSchema;
         state.schema = normalizeSchema(rawSchema);
         if (!state.schema.collections.length) throw new Error('Periksa collections pada data/schema.json. Skema lama tidak diubah.');
         state.viewStatus = 'idle';
@@ -2173,6 +2200,21 @@
       toast('Tunggu sebentar', 'Selesaikan proses yang sedang berjalan.', 'warning');
       return;
     }
+    if(!force&&key==='__media__')return library(state.cms);
+    if(!force&&key==='__structure__'){
+      if(state.dirty)return toast('Simpan konten dulu','Struktur akan memuat ulang website.','warning');
+      const cms=state.cms,workspace=state.activeId;
+      return builder(state.rawSchema,FIELD_TYPES,async draft=>{
+        if(!normalizeSchema(draft).collections.length)throw Error('Sisakan minimal satu koleksi aktif.');
+        const existing=new Set(state.rawSchema.collections.map(c=>c.file));
+        for(const c of draft.collections)if(!existing.has(c.file)){
+          if(!c.fields?.length)throw Error('Tambahkan field ke '+c.label+'.');
+          if(await cms.getText(c.file)!==null)throw Error(c.file+' sudah ada. Pilih ID lain.');
+        }
+        await cms.saveJSON('data/schema.json',draft,'feat: update Gitara content schema');
+        if(state.cms===cms)await connectWorkspace(workspace);
+      });
+    }
     if (!force && !canLeaveCurrentView('Perubahan yang belum disimpan akan dibuang. Lanjutkan?')) return;
     state.activeKey = key;
     state.dirty = false;
@@ -2202,6 +2244,8 @@
     const seq = ++state.viewSeq;
     renderView();
     try {
+      await relations(state.cms,state.schema,col);
+      if(seq!==state.viewSeq)return;
       const raw = col.markdown ? await state.cms.getText(col.file) : await state.cms.getJSON(col.file);
       if (seq !== state.viewSeq) return;
       if (col.markdown) col.original = splitMarkdown(raw ?? '');
@@ -2239,7 +2283,8 @@
       $('starter').disabled = true;
       await initialize(state.cms, preset);
       state.bootstrapping = false;
-      state.schema = normalizeSchema(preset.schema);
+      state.rawSchema=preset.schema;
+        state.schema = normalizeSchema(preset.schema);
       state.viewStatus = 'idle';
       renderNav();
       updateSidebar();
@@ -2381,6 +2426,21 @@
     document.addEventListener('click', (e) => {
       const t = e.target instanceof Element ? e.target : null;
       if (!t) return;
+      if(t.closest('[data-library]')){
+        const wrap=t.closest('[data-media-field],[data-gallery-field]');
+        const input=wrap.querySelector('[data-media-file]');
+        return library(state.cms,file=>matchesAccept(file,input.accept),path=>{
+          const target=wrap.querySelector('input[type=hidden][data-field]');
+          if(wrap.hasAttribute('data-gallery-field'))writeGalleryPaths(wrap,[...new Set([...readGalleryPaths(wrap),path])],{dirty:true});
+          else{
+            target.value=path;
+            if(wrap.dataset.mediaKind==='file')updateFilePreview(wrap,path);
+            else updateImagePreview(wrap,path);
+          }
+          target.dispatchEvent(new Event('input',{bubbles:true}));
+          if(wrap.closest('[data-editor="single"]'))markDirty();
+        });
+      }
       const pick = t.closest('[data-media-pick]');
       if (pick) {
         const wrap = pick.closest('[data-media-field], [data-gallery-field]');

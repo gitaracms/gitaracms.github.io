@@ -4,7 +4,7 @@ const list=x=>Array.isArray(x)?x:[];
 // This is a display filter. Never use it to protect private data.
 const fieldKey=f=>f.key??f.name;
 const collectionKey=c=>c.id??c.key;
-const priceKeys=['price','salePrice','annual','bulkPrice','bulkMin','currency'];
+const priceKeys=['tiers','price','salePrice','annual','bulkPrice','bulkMin','currency'];
 const formKeys=['enabled','button','fields','template','branches','cart','minimum','reservation'];
 // Populate a new site's manifest without modifying a shared preset.
 export function withFeatures(preset){
@@ -26,6 +26,23 @@ export function withFeatures(preset){
     const col=schema.collections.find(c=>c.id===id);
     if(col&&key&&!col.fields.some(f=>f.key===key)){
       col.fields.push({key,label,type});
+    }
+    const extras={
+      portfolio:[['challenge','Tantangan','richtext'],['solution','Solusi','richtext'],['impact','Hasil proyek']],
+      landing:[['promo','Pesan promo'],['promoStart','Awal promo','date'],['promoEnd','Akhir promo','date']],
+      company:[['coverage','Area layanan','tags'],['deliverables','Hasil layanan','tags']],
+      blog:[['publication','Publikasi','select',{options:['Publik','Draf','Terjadwal']}],['publishOn','Tayang mulai','date',{when:'publication=Terjadwal',required:true}],['series','Seri']],
+      catalog:[['badge','Label produk'],['preorder','Estimasi prapesan'],['tiers','Harga bertingkat','repeater',{fields:[
+        {key:'qty',label:'Minimal unit',type:'number',min:1,required:true},{key:'unit',label:'Harga per unit',type:'currency',min:0,required:true}]}]],
+      restaurant:[['spice','Pilihan pedas','tags'],['diet','Informasi diet','tags'],['calories','Energi (kkal)','number',{min:0}]],
+      docs:[['notice','Catatan penting'],['release','Perubahan versi']],
+      education:[['syllabus','Materi','tags'],['deadline','Batas pendaftaran','date'],['scholarship','Beasiswa']],
+      custom:[['badge','Label'],['highlights','Sorotan','tags']]
+    };
+    for(const [k,l,t='text',props] of extras[copy.id]||[]){
+      if(!col||col.fields.some(f=>fieldKey(f)===k))continue;
+      col.fields.push({key:k,label:l,type:t,...props});
+      flags[id+'.'+k]=true;
     }
     if(col&&key)flags[id+'.'+key]=true;
     if(col&&!schema.gitara.source){
@@ -133,7 +150,8 @@ export function quote(product,quantity,variant,extras=[]){
   const stock=filled(variant?.stock)?variant.stock:product.stock;
   if(product.status==='Habis'||(filled(stock)&&q>Number(stock)))throw Error('Jumlah melebihi stok display.');
   const base=amount(variant?.price,amount(product.price,NaN));
-  const unit=Math.min(base,amount(product.salePrice,Infinity),q>=minimum(product.bulkMin)?amount(product.bulkPrice,Infinity):Infinity)+extras.reduce((n,x)=>n+amount(x.price),0);
+  const tiers=list(product.tiers).filter(t=>Number.isSafeInteger(+t?.qty)&&+t.qty>0&&q>=+t.qty&&filled(t.unit));
+  const unit=Math.min(base,...tiers.map(t=>amount(t.unit,Infinity)),amount(product.salePrice,Infinity),q>=minimum(product.bulkMin)?amount(product.bulkPrice,Infinity):Infinity)+extras.reduce((n,x)=>n+amount(x.price),0);
   if(!Number.isFinite(unit*q))throw Error('Harga belum tersedia. Hubungi pengelola.');
   return {name:[product.title,variant?.name,...extras.map(x=>x.name)].filter(Boolean).join(' / '),quantity:q,unit,total:unit*q,weight:q*amount(variant?.weight,amount(product.weight))};
 }
@@ -219,16 +237,28 @@ function plain(value){
   template.innerHTML=String(value??'');
   return template.content.textContent.trim();
 }
+export function displayRows(id,rows,now=new Date()){
+  const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  if(id==='articles')return rows.filter(x=>x.publication!=='Draf'&&(x.publication!=='Terjadwal'||(/^\d{4}-\d\d-\d\d$/.test(x.publishOn)&&x.publishOn<=today)));
+  if(id==='pricing')return rows.map(x=>x.promoStart>today||(x.promoEnd&&x.promoEnd<today)?{...x,promo:''}:x);
+  return rows;
+}
 function renderShowcase(panel,col,rows,format,searchable){
   if(!rows.length)return;
   panel.append(el('strong',col.label));
   const filter=searchable?labeled(panel,'Cari konten',el('input','',{type:'search',placeholder:'Kata kunci…'})):null;
   const empty=el('small','Tidak ada hasil.',{hidden:true});
+  const versions=[...new Set(rows.map(x=>x.version).filter(Boolean))];
+  const version=col.id==='guides'&&versions.length?labeled(panel,'Versi',choose(['Semua versi',...versions])):null;
   const cards=rows.map(item=>{
     const card=el('article');
     const note=text=>{if(filled(text))card.append(el('small',text))};
     card.append(el('strong',item.title||'Tanpa judul'));
     note([item.category,item.year,item.role,item.author,item.date,item.version,item.language].filter(Boolean).join(' · '));
+    for(const [key,label] of Object.entries({challenge:'Tantangan',solution:'Solusi',impact:'Hasil',promo:'Promo',coverage:'Area',deliverables:'Hasil layanan',series:'Seri',notice:'Catatan',release:'Perubahan',syllabus:'Materi',deadline:'Batas pendaftaran',scholarship:'Beasiswa',badge:'',highlights:''})){
+      const v=item[key];
+      if(filled(v))note((label?label+': ':'')+(Array.isArray(v)?v.join(' · '):plain(v)));
+    }
     const body=plain(item.body);
     const summary=plain(item.summary||item.description);
     if(summary)card.append(el('span',summary));
@@ -263,13 +293,13 @@ function renderShowcase(panel,col,rows,format,searchable){
       if(href)card.append(anchor(label,href));
     }
     panel.append(card);
-    return {card,text:card.textContent.toLowerCase()};
+    return {card,ver:item.version,text:card.textContent.toLowerCase()};
   });
   panel.append(empty);
-  if(filter)filter.oninput=()=>{
-    for(const {card,text} of cards)card.hidden=!text.includes(filter.value.trim().toLowerCase());
+  if(filter||version)panel.addEventListener('input',()=>{
+    for(const {card,text,ver} of cards)card.hidden=!text.includes(filter?.value.trim().toLowerCase()||'')||!!(version?.selectedIndex&&ver!==versions[version.selectedIndex-1]);
     empty.hidden=cards.some(({card})=>!card.hidden);
-  };
+  });
 }
 
 const css=`
@@ -311,7 +341,7 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
   const priced=!managed||!source||source.fields.some(f=>fieldKey(f)==='price');
   const get=async id=>{
     const col=schema.collections.find(x=>collectionKey(x)===id);
-    return col?list(visibleData(raw,id,data?.[id]??await read(col.file))):[];
+    return col?displayRows(id,list(visibleData(raw,id,data?.[id]??await read(col.file)))):[];
   };
   const root=host.shadowRoot||host.attachShadow({mode:'open'});
   const panel=el('section');
@@ -372,6 +402,10 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
       if(product.description)card.append(el('span',description.content.textContent));
       for(const x of list(product.specs))card.append(el('small',x.label+' · '+x.value));
       if(list(product.allergens).length)card.append(el('small','Alergen: '+product.allergens.join(', ')));
+      for(const text of [product.badge,product.preorder&&'Prapesan: '+product.preorder,list(product.diet).join(' · '),filled(product.calories)&&product.calories+' kkal'])
+        if(text)card.append(el('small',text));
+      if(priced)for(const t of list(product.tiers))if(+t.qty>0&&filled(t.unit))card.append(el('small','Mulai '+t.qty+' unit · '+format(t.unit)+'/unit'));
+      const spice=list(product.spice).length?labeled(card,'Tingkat pedas',choose(product.spice)):null;
       const variant=variants.length?labeled(card,'Varian',choose(variants.map(v=>v.name))):null;
       const ticks=extras.map(x=>labeled(card,x.name+(priced&&filled(x.price)?' + '+format(amount(x.price)):''),el('input','',{type:'checkbox'})));
       const quantity=labeled(card,'Jumlah',el('input','',{type:'number',min:String(minimum(product.minimum)),value:String(minimum(product.minimum)),step:'1'}));
@@ -379,12 +413,13 @@ export async function mountGitara(host,{base='./',data,images=true}={}){
       const current=()=>variants[variant?.selectedIndex];
       const line=q=>{
         const extra=extras.filter((x,i)=>ticks[i].checked);
+        if(spice)extra.push({name:product.spice[spice.selectedIndex],price:0});
         if(priced)return quote(product,q,current(),extra);
         return quote({...product,price:0},q,current(),extra);
       };
       const add=button(config.cart?'Tambah ke keranjang':'Pilih untuk dipesan',()=>{
         try{
-          const key=JSON.stringify([products.indexOf(product),variant?.selectedIndex,ticks.map(t=>t.checked)]);
+          const key=JSON.stringify([products.indexOf(product),variant?.selectedIndex,spice?.selectedIndex,ticks.map(t=>t.checked)]);
           const existing=config.cart?carts.find(x=>x.key===key):null;
           const next=line(config.cart?+quantity.value+(existing?.quantity||0):+quantity.value);
           const same=config.cart?carts.filter(x=>x.product===product&&x!==existing):[];

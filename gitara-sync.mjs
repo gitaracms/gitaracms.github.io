@@ -37,7 +37,7 @@ function infer(value,key){
 function describe(key,value,options={}){
   if(!valid(key))throw Error('Nama field tidak valid: '+key);
   const type=options.type||infer(value,key);
-  if(!'text richtext markdown textarea image file gallery tags number currency select boolean time date repeater url'.split(' ').includes(type))throw Error('Tipe tidak didukung: '+type);
+  if(!'text richtext markdown textarea image file gallery tags number currency select boolean time date repeater url email color rating multiselect relation range audio video slug'.split(' ').includes(type))throw Error('Tipe tidak didukung: '+type);
   const field={label:label(key),...options,key,type};
   if(field.when&&!valid(field.when.split('=')[0]))throw Error('Kondisi tidak valid: '+field.when);
   if(type==='repeater'){

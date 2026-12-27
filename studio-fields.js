@@ -1,3 +1,4 @@
+import {advanced,extraTypes} from './studio-tools.js?v=expand1';
 import {matchesWhen} from './gitara-pages.js?v=routes1';
 function repeat(host,field,value,change){
     const box=element('div','repeat-box');
@@ -48,7 +49,7 @@ function repeat(host,field,value,change){
     draw();
 }
 // Composite values use a single backing control so filtering never drops hidden rows.
-export const extendedTypes=['repeater','currency','select','boolean','date','time'];
+export const extendedTypes=[...extraTypes,'repeater','currency','select','boolean','date','time'];
 const element=(tag,cls='',text='')=>{
   const node=document.createElement(tag);
   node.className=cls;
@@ -57,6 +58,7 @@ const element=(tag,cls='',text='')=>{
 };
 function input(field,value,changed) {
   const type=field.type;
+  if(extraTypes.includes(type))return advanced(field,value,changed);
   const node=element(type==='select'?'select':type==='textarea'?'textarea':'input','input');
   if(type==='select'){
     const options=(field.options||[]).map(String);
@@ -65,7 +67,7 @@ function input(field,value,changed) {
     for(const option of options)node.add(new Option(option,option));
   }else if(type!=='textarea'){
     node.type=({boolean:'checkbox',currency:'number',number:'number',date:'date',time:'time',url:'url'})[type]||'text';
-    if(node.type==='number'){node.step='any';node.min='0'}
+    if(node.type==='number'){node.step='any';node.min=field.min??'0';if(field.max!=null)node.max=field.max}
   }
   if(type==='boolean'){node.checked=value===true;node.className='gitara-check'}
   else node.value=value??'';

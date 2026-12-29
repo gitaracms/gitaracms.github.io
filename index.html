@@ -101,6 +101,7 @@
 <div id="toast-container" class="pointer-events-none fixed inset-x-4 bottom-4 z-[100] flex flex-col items-end gap-2 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[380px]" aria-live="polite"></div>
 
 <script type="module">
+  import { withCI, resumeCI } from './studio-ci.js';
   import { Gitara } from './core/git-cms.js';
 
   const WORKSPACES_KEY = 'gitcms_workspaces';
@@ -1263,7 +1264,7 @@
     });
     state.pendingUploads = {};
   }
-  async function flushPendingUploads(data) {
+  async function flushPendingUploads(data, progress) {
     const keys = Object.keys(state.pendingUploads || {});
     if (!keys.length || !state.cms) return;
     const serialized = JSON.stringify(data ?? null);
@@ -1274,6 +1275,7 @@
       const slash = path.lastIndexOf('/');
       const folder = slash >= 0 ? path.slice(0, slash) : 'assets/uploads';
       const name = slash >= 0 ? path.slice(slash + 1) : path;
+      progress("Mengunggah " + name);
       await state.cms.uploadMedia(entry.file, folder, name);
       delete state.pendingUploads[path];
     }
@@ -1700,9 +1702,12 @@
     log(`Menyimpan ${col.label} ke ${col.file}...`, 'step');
     try {
       $('view-root').inert=true;
-      await flushPendingUploads(payload);
-      if (col.markdown) await state.cms.saveText(col.file, joinMarkdown(col.original,payload.body));
-      else await state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
+      await withCI(state.cms, async progress => {
+        await flushPendingUploads(payload,progress);
+        progress("Mengirim " + col.file);
+        if (col.markdown) return state.cms.saveText(col.file, joinMarkdown(col.original,payload.body));
+        return state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
+      });
       state.singleData = payload;
       state.dirty = false;
       editSession?.clear();clearPendingUploads();resetEdits();renderView();
@@ -1850,8 +1855,11 @@
     log(`Menyimpan ${col.label} ke ${col.file}...`, 'step');
     try {
       $('view-root').inert=true;
-      await flushPendingUploads(payload);
-      await state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
+      await withCI(state.cms, async progress => {
+        await flushPendingUploads(payload,progress);
+        progress("Mengirim " + col.file);
+        return state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
+      });
       state.dirty = false;
       editSession?.clear();clearPendingUploads();resetEdits();renderView();
       log(`${col.label} tersimpan (${col.file}).`, 'success');
@@ -2153,6 +2161,7 @@
     state.activeWorkspace = ws;
     if (!state.cms) state.cms = new Gitara(ws);
     else state.cms.setWorkspace(ws);
+    resumeCI(state.cms);
     state.schema = null;
     state.activeKey = null;
     state.collection = null;
@@ -2233,7 +2242,7 @@
           if(!c.fields?.length)throw Error('Tambahkan field ke '+c.label+'.');
           if(await cms.getText(c.file)!==null)throw Error(c.file+' sudah ada. Pilih ID lain.');
         }
-        await cms.saveJSON('data/schema.json',draft,'feat: update Gitara content schema');
+        await withCI(cms, () => cms.saveJSON('data/schema.json',draft,'feat: update Gitara content schema'));
         if(state.cms===cms)await connectWorkspace(workspace);
       });
     }
@@ -2303,7 +2312,16 @@
       const preset = withFeatures(selectedStarter());
       $('custom-names').disabled = true;
       $('starter').disabled = true;
-      await initialize(state.cms, preset);
+      await withCI(state.cms, async progress => {
+        const cms = Object.create(state.cms);
+        let last;
+        cms.saveJSON = async (...args) => {
+          progress("Membuat " + args[0]);
+          return last = await state.cms.saveJSON(...args);
+        };
+        await initialize(cms, preset);
+        return last;
+      });
       state.bootstrapping = false;
       state.rawSchema=preset.schema;
         state.schema = normalizeSchema(preset.schema);

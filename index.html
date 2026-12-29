@@ -101,6 +101,7 @@
 <div id="toast-container" class="pointer-events-none fixed inset-x-4 bottom-4 z-[100] flex flex-col items-end gap-2 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[380px]" aria-live="polite"></div>
 
 <script type="module">
+  import { saveContent } from './studio-save.js';
   import { withCI, resumeCI } from './studio-ci.js';
   import { Gitara } from './core/git-cms.js';
 
@@ -1264,22 +1265,6 @@
     });
     state.pendingUploads = {};
   }
-  async function flushPendingUploads(data, progress) {
-    const keys = Object.keys(state.pendingUploads || {});
-    if (!keys.length || !state.cms) return;
-    const serialized = JSON.stringify(data ?? null);
-    for (const path of keys) {
-      const entry = state.pendingUploads[path];
-      if (!entry) continue;
-      if (!serialized.includes(path)) continue;
-      const slash = path.lastIndexOf('/');
-      const folder = slash >= 0 ? path.slice(0, slash) : 'assets/uploads';
-      const name = slash >= 0 ? path.slice(slash + 1) : path;
-      progress("Mengunggah " + name);
-      await state.cms.uploadMedia(entry.file, folder, name);
-      delete state.pendingUploads[path];
-    }
-  }
   function handleMediaSelect(fileInput) {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
@@ -1703,10 +1688,8 @@
     try {
       $('view-root').inert=true;
       await withCI(state.cms, async progress => {
-        await flushPendingUploads(payload,progress);
-        progress("Mengirim " + col.file);
-        if (col.markdown) return state.cms.saveText(col.file, joinMarkdown(col.original,payload.body));
-        return state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
+        const text = col.markdown ? joinMarkdown(col.original,payload.body) : JSON.stringify(payload,null,2);
+        return saveContent(state.cms, col.file, text, state.pendingUploads, progress);
       });
       state.singleData = payload;
       state.dirty = false;
@@ -1856,9 +1839,8 @@
     try {
       $('view-root').inert=true;
       await withCI(state.cms, async progress => {
-        await flushPendingUploads(payload,progress);
-        progress("Mengirim " + col.file);
-        return state.cms.saveJSON(col.file, payload, `chore(cms): update ${col.file}`);
+        const text = JSON.stringify(payload,null,2);
+        return saveContent(state.cms, col.file, text, state.pendingUploads, progress);
       });
       state.dirty = false;
       editSession?.clear();clearPendingUploads();resetEdits();renderView();

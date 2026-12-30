@@ -1,6 +1,6 @@
 const el=(tag,text='',css='')=>Object.assign(document.createElement(tag),{textContent:text,style:css})
 const button=(label,onclick)=>Object.assign(el('button',label),{type:'button',className:'btn btn-secondary btn-sm',onclick})
-let current
+let current,lastPage
 const allowed=new Set()
 export function releaseVisual(){
   current?.()
@@ -18,6 +18,9 @@ export function visualEditor(state,api){
   let url
   try{url=websiteURL(ws,col.route)}catch{return}
   if(!url||url.origin===location.origin)return
+  const home=url.href
+  const routeKey=JSON.stringify([ws.owner,ws.repo,ws.branch,col.key,home])
+  if(lastPage?.key===routeKey)url=new URL(lastPage.href)
   const scope='gitara:mode:'+JSON.stringify([ws.owner,ws.repo,ws.branch,url.origin])
   const bar=el('div','','display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:12px')
   const root=document.getElementById('view-root')
@@ -62,6 +65,21 @@ export function visualEditor(state,api){
     const edit=button('Visual',()=>open('edit')),preview=button('Preview',()=>open('preview'))
     ;(mode==='edit'?edit:preview).className='btn btn-primary btn-sm'
     top.append(button('← Form',form),edit,preview)
+    const address=el('input','','flex:1 1 160px;min-width:100px;max-width:100%;color:white;background:#25272a;padding:8px;border:1px solid #555;border-radius:8px')
+    address.ariaLabel='Alamat halaman'
+    address.value=url.pathname+url.search+url.hash
+    function navigate(value){
+      let next
+      try{next=websiteURL(ws,value)}catch{}
+      if(!next||next.origin!==url.origin){note('Gunakan alamat dari '+url.origin);return}
+      next.searchParams.delete('gitara-mode')
+      url=next
+      lastPage={key:routeKey,href:url.href}
+      open(mode)
+    }
+    address.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();navigate(address.value.trim())}}
+    top.append(address,button('Buka',()=>navigate(address.value.trim())))
+    if(url.href!==home)top.append(button('← Awal',()=>navigate(home)))
     const size=el('select','','font:inherit;color:white;background:#25272a;padding:7px;border:1px solid #444;border-radius:8px')
     size.ariaLabel='Lebar website'
     for(const [label,value] of [['Otomatis','100%'],['HP','390px'],['Tablet','768px'],['Desktop','1440px']])size.add(new Option(label,value))
@@ -84,6 +102,7 @@ export function visualEditor(state,api){
     const message=async e=>{
       if(!active()||e.source!==frame.contentWindow||e.origin!==url.origin||e.data?.gitara!==2)return
       const {action,key,index,value,count}=e.data
+      if(sent&&action==='navigate'&&typeof e.data.href==='string'){navigate(e.data.href);return}
       if(action==='ready'&&!sent){
         sent=true
         const types=Object.fromEntries([...fields].filter(([,v])=>['text','textarea','richtext','markdown','image','url','file','tags'].includes(v)))

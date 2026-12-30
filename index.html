@@ -101,7 +101,7 @@
 <div id="toast-container" class="pointer-events-none fixed inset-x-4 bottom-4 z-[100] flex flex-col items-end gap-2 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[380px]" aria-live="polite"></div>
 
 <script type="module">
-  import { saveContent } from './studio-save.js';
+  import { saveContent } from './studio-save.js?v=page3';
   import { withCI, resumeCI } from './studio-ci.js';
   import { Gitara } from './core/git-cms.js';
 
@@ -974,7 +974,7 @@
 
   /* ---------- Schema helpers ---------- */
   import {splitMarkdown, joinMarkdown} from './content.js';
-  import {visualEditor, releaseVisual} from './studio-visual.js';
+  import {visualEditor, releaseVisual} from './studio-visual.js?v=page3';
   function mountEditors(root) {
     if (root.querySelector('textarea[data-format]')) import('./editor.js?v=visual2').then(m=>m.mount(root)).catch(()=>toast('Editor','Gunakan mode sumber untuk saat ini.','warning'));
   }
@@ -1260,6 +1260,7 @@
     });
   }
   function clearPendingUploads() {
+    state.pageDraft=null;
     Object.values(state.pendingUploads || {}).forEach((entry) => {
       if (entry && entry.url) { try { URL.revokeObjectURL(entry.url); } catch { /* diabaikan */ } }
     });
@@ -1581,11 +1582,9 @@
     if(['list','single'].includes(state.viewStatus)){
       editSession?.mount($('view-root'));updateDirtyUI();
       visualEditor(state,{
-        item:openItemDialog,remove:deleteListItem,reorder:moveItem,dirty:markDirty,render:renderView,
-        duplicate:i=>$('view-root').querySelector('[data-action="list-edit"][data-index="'+i+'"]')?.nextElementSibling?.click(),
-        move:d=>editSession?.move(d),
-        read:()=>collectFields($('single-form'),state.collection.fields,state.singleData||{}),
-        save:()=>state.viewStatus==='single'?saveSingle():saveList()
+        publish:publishPage,split:splitMarkdown,accept:matchesAccept,update:updateDirtyUI,
+        render:renderView,
+        read:()=>collectFields($('single-form'),state.collection.fields,state.singleData||{})
       });
     }
     wireImageFallback($('view-root'));
@@ -1611,13 +1610,46 @@
   }
 
   /* ---------- Single collection view ---------- */
+  function pageFilesDirty(){return [...(state.pageDraft?.values()||[])].some(x=>x.changed&&x.col!==state.collection)}
+  function pageFiles(){
+    const files=[]
+    for(const entry of state.pageDraft?.values()||[]){
+      const {col,rows,changed}=entry
+      if(!changed||col===state.collection)continue
+      files.push(pageFile(col,rows))
+    }
+    return files
+  }
+  function pageFile(col,rows){
+    for(const [i,row] of rows.entries()){
+      const issue=validateRecord(col.fields,row)||projectIssue(col,row,i,rows)
+      if(issue)throw Error(col.label+' #'+(i+1)+' · '+issue)
+    }
+    return [col.file,col.markdown?joinMarkdown(col.original,rows[0].body):JSON.stringify(col.type==='list'?rows:rows[0],null,2)]
+  }
+  async function publishPage(){
+    const files=[...state.pageDraft.values()].filter(e=>e.changed).map(e=>pageFile(e.col,e.rows))
+    if(!files.length)return
+    const [path,text]=files.shift()
+    state.savingSingle=true
+    try{
+      await withCI(state.cms,progress=>saveContent(state.cms,path,text,state.pendingUploads,progress,files))
+      state.dirty=false
+      editSession?.clear();clearPendingUploads();resetEdits()
+    }finally{state.savingSingle=false;updateDirtyUI()}
+  }
   function updateDirtyUI() {
+    if(pageFilesDirty())state.dirty=true;
     const isList = state.viewStatus === 'list';
     const btn = $(isList ? 'list-save' : 'single-save');
     const badge = $(isList ? 'list-dirty-badge' : 'single-dirty-badge');
     const note = $(isList ? 'list-save-note' : 'single-save-note');
     if (btn) btn.disabled = !state.dirty || state.savingSingle || state.connecting;
     if (badge) badge.classList.toggle('hidden', !state.dirty);
+    if(note&&pageFilesDirty()&&!state.savingSingle){
+      note.textContent='Simpan juga perubahan halaman di '+[...state.pageDraft.values()].filter(e=>e.changed&&e.col!==state.collection).map(e=>e.col.label).join(', ')
+      return
+    }
     if (note) note.textContent = state.savingSingle ? 'Menyimpan perubahan...' : (state.dirty ? 'Ada perubahan yang belum disimpan.' : 'Semua perubahan sudah tersimpan.');
   }
   function markDirty() {
@@ -1697,7 +1729,7 @@
       $('view-root').inert=true;
       await withCI(state.cms, async progress => {
         const text = col.markdown ? joinMarkdown(col.original,payload.body) : JSON.stringify(payload,null,2);
-        return saveContent(state.cms, col.file, text, state.pendingUploads, progress);
+        return saveContent(state.cms, col.file, text, state.pendingUploads, progress,pageFiles());
       });
       state.singleData = payload;
       state.dirty = false;
@@ -1834,10 +1866,10 @@
     </section>`;
     updateDirtyUI();
   }
-  function projectIssue(col,row,index) {
+  function projectIssue(col,row,index,rows=state.listData) {
     if(!['works','projects'].includes(col.key)||!col.fields.some(f=>f.key==='slug'))return '';
     if(!String(row.slug||'').trim()||/[/?#]/.test(row.slug)||['.','..'].includes(row.slug))return 'Isi slug URL proyek yang valid.';
-    if(state.listData.some((x,i)=>i!==index&&x.slug===row.slug))return 'Slug proyek sudah digunakan.';
+    if(rows.some((x,i)=>i!==index&&x.slug===row.slug))return 'Slug proyek sudah digunakan.';
     if(col.fields.some(f=>['name','title'].includes(f.key))&&!String(row.name||row.title||'').trim())return 'Isi judul proyek.';
     return '';
   }
@@ -1859,7 +1891,7 @@
       $('view-root').inert=true;
       await withCI(state.cms, async progress => {
         const text = JSON.stringify(payload,null,2);
-        return saveContent(state.cms, col.file, text, state.pendingUploads, progress);
+        return saveContent(state.cms, col.file, text, state.pendingUploads, progress,pageFiles());
       });
       state.dirty = false;
       editSession?.clear();clearPendingUploads();resetEdits();renderView();

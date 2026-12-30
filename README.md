@@ -695,7 +695,11 @@ Untuk katalog gunakan `features.perKg` bernilai `true`. Untuk restoran tambahkan
 
 ## Visual Editor
 
-Pilih koleksi di Studio, buka **Visual Editor**, lalu izinkan pengiriman draf hanya ke situs yang kamu percaya. Klik teks untuk mengetik. Klik gambar atau rich text untuk membuka formulir terkait. Gunakan **＋** untuk menambah item dan **⋮** untuk mengedit, menduplikasi, mengurutkan atau menghapusnya. **Preview** menyembunyikan kontrol. **← Form** kembali ke formulir dengan draf yang sama. Klik **Simpan** untuk membuat commit.
+Buka **Visual Editor** dari koleksi mana pun. Izinkan pengiriman draf seluruh koleksi hanya ke situs yang kamu percaya. Di satu halaman kamu bisa mengubah beberapa bagian tanpa pindah koleksi. Klik teks atau paragraf untuk mengetik. Pilih teks rich text untuk menebalkan, memiringkan atau mencoret. Markdown bisa diedit langsung sebagai teks sumber. Klik gambar terhubung untuk memilih berkas dari perangkat.
+
+Pada daftar dinamis, **＋** menambahkan kartu langsung ke draf. Gunakan **⋮** untuk memfokuskan teks, menduplikasi, mengurutkan atau menghapus kartu. Gunakan **Buka detail** jika tersedia atau masukkan alamat halaman dari situs yang sama. **Preview** menyembunyikan kontrol dan **← Form** kembali ke formulir. Gunakan Form untuk data bertingkat atau bidang tanpa penanda visual.
+
+**Simpan** mengirim semua koleksi yang diubah dan media terkait dalam satu commit. Simpan sebelum memuat ulang Studio atau mengganti workspace. Jika sebuah berkas berubah di GitHub sejak dimuat, Studio menghentikan penyimpanan agar perubahan orang lain tetap aman.
 
 ### Integrasi situs
 
@@ -715,6 +719,6 @@ Gunakan `preview.js` terbaru dari Gitara. Jalankan modul sekali pada tiap halama
 </script>
 ```
 
-Sesuaikan nama koleksi dan bidang dengan skema. Pasang penanda item di dalam perulangan dengan slug atau ID unik. Nilai kosong memakai urutan data jika daftar tampil lengkap tanpa filter. Untuk merender ulang daftar saat menambah atau menghapus, panggil `enableGitaraVisual('https://gitaracms.github.io', {render({key,rows}) { if (key === 'projects') renderProjects(rows) }})` dengan fungsi render milik situs. Gunakan textContent untuk teks draf. Draf hanya memuat bidang yang didukung dari koleksi aktif.
+Sesuaikan nama koleksi dan bidang dengan skema. Pasang penanda item di dalam perulangan dengan slug atau ID unik. Nilai kosong memakai urutan data jika daftar tampil lengkap tanpa filter. Untuk merender ulang daftar saat menambah atau menghapus, panggil `enableGitaraVisual('https://gitaracms.github.io', {render({key,rows}) { if (key === 'projects') renderProjects(rows) }})` dengan fungsi render milik situs. Gunakan textContent untuk teks draf. Studio mengirim bidang yang didukung dari seluruh koleksi aktif. Gunakan atribut `data-gitara-fixed` pada wadah daftar yang hanya mendukung pengeditan isi. Perbarui salinan `preview.js` di situs lama untuk mengaktifkan editor satu halaman.
 
 Situs harus mengizinkan penyematan dari Studio dan menggunakan origin HTTPS berbeda. Tandai elemen yang menunggu animasi dengan `data-gitara-reveal` dan layar pemuatan dengan `data-gitara-preloader`. Untuk animasi JavaScript khusus, periksa mode `gitara-mode=edit` di iframe dan tampilkan keadaan akhir. Form Editor tetap tersedia untuk situs lama dan bidang tanpa penanda.

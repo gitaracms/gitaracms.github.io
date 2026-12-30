@@ -19,17 +19,112 @@ export function visualEditor(state,api){
   try{url=websiteURL(ws,col.route)}catch{return}
   if(!url||url.origin===location.origin)return
   const home=url.href
-  const routeKey=JSON.stringify([ws.owner,ws.repo,ws.branch,col.key,home])
+  const routeKey=JSON.stringify([ws.owner,ws.repo,ws.branch,home])
   if(lastPage?.key===routeKey)url=new URL(lastPage.href)
-  const scope='gitara:mode:'+JSON.stringify([ws.owner,ws.repo,ws.branch,url.origin])
+  const scope='gitara:page:'+JSON.stringify([ws.owner,ws.repo,ws.branch,url.origin])
   const bar=el('div','','display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:12px')
   const root=document.getElementById('view-root')
   root.prepend(bar)
   const visual=button('Visual Editor',()=>open('edit'))
   bar.append(visual,button('Preview',()=>open('preview')),el('small','Form Editor aktif'))
   let dialog,frame,status,mode,sent=false,timer,save,listener,ready=false
-  const rows=()=>list?state.listData:[api.read()]
-  const fields=new Map(col.fields.map(f=>[f.key,f.type]))
+  const past=[],future=[]
+  let page,loading,scroll=0,focusItem,width='100%'
+  async function load(){
+    const map=state.pageDraft||new Map()
+    const rows=list?state.listData:[state.dirty?api.read():state.singleData]
+    map.set(col.key,{col,rows:structuredClone(rows),changed:!!(map.get(col.key)?.changed||state.dirty&&(!map.has(col.key)||JSON.stringify(map.get(col.key).rows)!==JSON.stringify(rows)))})
+    const cms=state.cms
+    await Promise.all(state.schema.collections.map(async c=>{
+      if(map.has(c.key))return
+      const raw=c.markdown?await cms.getText(c.file):await cms.getJSON(c.file)
+      if(raw==null)return
+      if(c.markdown)c.original=api.split(raw)
+      const records=c.markdown?[{body:c.original.body}]:c.type==='list'?raw:[raw]
+      if(!Array.isArray(records)||records.some(r=>!r||typeof r!=='object'||Array.isArray(r)))return
+      map.set(c.key,{col:c,rows:records,changed:false})
+    }))
+    if(state.cms===cms&&state.collection===col)state.pageDraft=map
+    return map
+  }
+  function packet({col:c,rows}){
+    const fields=Object.fromEntries(c.fields.filter(f=>['text','richtext','markdown','textarea','image','tags','file','url'].includes(f.type)).map(f=>[f.key,f.type]))
+    return {key:c.key,list:c.type==='list',fields,rows:rows.map(row=>{
+      const data={}
+      for(const key of new Set([...Object.keys(fields),'slug','id'])){
+        const value=row[key]
+        if(['string','number'].includes(typeof value)||fields[key]==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){
+          data[key]=(fields[key]==='image'&&state.pendingUploads?.[value]?.file)||value
+        }
+      }
+      return data
+    })}
+  }
+  function sync(){
+    if(!page)return
+    const entry=page.get(col.key)
+    if(list)state.listData=entry.rows
+    else state.singleData=entry.rows[0]
+    state.dirty=[...page.values()].some(x=>x.changed)
+    api.update()
+    if(save)save.disabled=!state.dirty
+  }
+  function snapshot(entry){
+    return {key:entry.col.key,changed:entry.changed,rows:structuredClone(entry.rows)}
+  }
+  function move(from,to){
+    if(!page||!from.length)return
+    const record=from.pop(),entry=page.get(record.key)
+    to.push(snapshot(entry))
+    Object.assign(entry,{rows:record.rows,changed:record.changed})
+    sync();open(mode)
+  }
+  function modify(data){
+    const entry=page.get(data.collection??col.key)
+    if(!entry)return
+    const {action,index,key,value}=data,{col:c,rows}=entry
+    if(['__proto__','prototype','constructor'].includes(key))return
+    const field=c.fields.find(f=>f.key===key)
+    const row=Number.isInteger(index)&&index>=0&&index<rows.length?rows[index]:null
+    const list=c.type==='list'
+    if(!row&&!(list&&action==='add'))return
+    const before=snapshot(entry)
+    if(action==='change'&&field?.type==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){row[key]=value}
+    else if(action==='change'&&typeof value==='string'&&['text','textarea','markdown','richtext'].includes(field?.type)){
+      row[key]=value
+    }else if(action==='image'&&field?.type==='image'){
+      const file=data.file
+      if(!(file instanceof File)||!/^image\/(png|jpeg|webp|gif|avif)$/.test(file.type)||file.size>5242880||!api.accept(file,field.accept||''))throw Error('Pilih gambar sesuai skema, maksimal 5 MB.')
+      const path=(field.folder||'assets/uploads')+'/'+crypto.randomUUID()+'.'+file.type.split('/')[1]
+      state.pendingUploads[path]={file,url:URL.createObjectURL(file)}
+      row[key]=path
+    }else if(list&&['duplicate','add'].includes(action)){
+      const item=action==='add'?{}:structuredClone(row)
+      const has=k=>c.fields.some(f=>f.key===k)
+      const title=['name','title','role','title_en','role_en'].find(has)
+      if(title)item[title]=action==='add'?'Item baru':String(item[title]||'Item')+' (salinan)'
+      if(has('slug')||item.slug)item.slug='item-'+crypto.randomUUID().slice(0,8)
+      if(action==='add'){
+        if(has('badge_en')){item.badge_en='Category';item.badge_id='Kategori'}
+        if(has('blurb_en')){item.blurb_en='Describe your project';item.blurb_id='Deskripsi proyek'}
+        if(has('category'))item.category='Kategori'
+      }
+      if(item.id)item.id=crypto.randomUUID()
+      const at=action==='add'?rows.length:index+1
+      rows.splice(at,0,item)
+      focusItem={key:c.key,index:at}
+    }else if(list&&action==='delete'){
+      if(!confirm('Hapus item ini dari draf?'))return
+      rows.splice(index,1)
+    }else if(list&&['up','down'].includes(action)){
+      const at=index+(action==='up'?-1:1)
+      if(at<0||at>=rows.length)return
+      rows.splice(at,0,rows.splice(index,1)[0])
+    }else return
+    past.push(before);if(past.length>60)past.shift()
+    future.length=0;entry.changed=true;sync()
+    if(action!=='change')open(mode)
+  }
   const active=()=>dialog?.open&&state.collection===col&&!state.savingSingle&&!state.itemDialogSession
   const pref=value=>{try{localStorage.setItem(scope,value)}catch{}}
   function destroy(){
@@ -40,18 +135,12 @@ export function visualEditor(state,api){
   current=destroy
   function form(){
     pref('form');destroy()
-    if(list)api.render()
-  }
-  function focus(key){
-    const f=document.getElementById(list?'item-form':'single-form')
-    const input=Array.from(f?.querySelectorAll('[data-field]')||[]).find(e=>e.dataset.field===key)
-    const target=input?.closest('[data-media-field]')?.querySelector('[data-media-pick]')||input
-    target?.scrollIntoView({block:'center'});target?.focus()
+    sync();api.render()
   }
   function open(next){
     if(state.savingSingle)return
     if(!allowed.has(scope)){
-      if(!confirm('Muat '+url.origin+' dan kirim draf koleksi '+col.label+' untuk ditampilkan? Lanjutkan hanya untuk website yang kamu percayai. Token tetap di Studio.'))return
+      if(!confirm('Muat '+url.origin+' dan kirim draf seluruh koleksi untuk diedit dalam satu halaman? Lanjutkan hanya untuk website yang kamu percayai. Token tetap di Studio.'))return
       allowed.add(scope)
     }
     destroy();mode=next;sent=false;ready=false
@@ -73,7 +162,7 @@ export function visualEditor(state,api){
       try{next=websiteURL(ws,value)}catch{}
       if(!next||next.origin!==url.origin){note('Gunakan alamat dari '+url.origin);return}
       next.searchParams.delete('gitara-mode')
-      url=next
+      scroll=0;url=next
       lastPage={key:routeKey,href:url.href}
       open(mode)
     }
@@ -83,21 +172,31 @@ export function visualEditor(state,api){
     const size=el('select','','font:inherit;color:white;background:#25272a;padding:7px;border:1px solid #444;border-radius:8px')
     size.ariaLabel='Lebar website'
     for(const [label,value] of [['Otomatis','100%'],['HP','390px'],['Tablet','768px'],['Desktop','1440px']])size.add(new Option(label,value))
-    size.onchange=()=>{frame.style.width=size.value}
+    size.value=width;size.onchange=()=>{frame.style.width=width=size.value}
     top.append(size)
     if(mode==='edit'){
-      if(list)top.append(button('＋ Tambah',()=>api.item(null)))
-      top.append(button('↶',()=>api.move(-1)),button('↷',()=>api.move(1)))
+      top.append(button('↶',()=>move(past,future)),button('↷',()=>move(future,past)))
     }
-    save=button('Simpan',()=>{if(active()&&state.dirty)api.save()})
+    save=button('Simpan',async()=>{
+      if(!active()||!page||!state.dirty)return
+      save.disabled=true
+      try{
+        await api.publish()
+        past.length=future.length=0
+        for(const entry of page.values())entry.changed=false
+        state.pageDraft=page
+        note('Tersimpan')
+      }catch(err){note(err.message);save.disabled=false}
+    })
     save.className='btn btn-primary btn-sm';save.disabled=!state.dirty;top.append(save)
     status=el('div','','font-size:13px;padding:6px 12px;color:#e2e4e5;overflow-wrap:anywhere')
     const view=el('div','','flex:1;min-height:0;overflow:auto;display:flex')
     frame=el('iframe','','width:100%;max-width:none;height:100%;margin:auto;flex:none;border:0;background:white')
+    frame.style.width=width
     frame.title='Website · '+col.label
     frame.sandbox='allow-scripts allow-same-origin'
     frame.referrerPolicy='no-referrer'
-    const note=text=>{status.textContent=col.label+' · '+text}
+    const note=text=>{status.textContent='Halaman'+' · '+text}
     const send=data=>frame.contentWindow?.postMessage({gitara:2,...data},url.origin)
     const message=async e=>{
       if(!active()||e.source!==frame.contentWindow||e.origin!==url.origin||e.data?.gitara!==2)return
@@ -105,54 +204,29 @@ export function visualEditor(state,api){
       if(sent&&action==='navigate'&&typeof e.data.href==='string'){navigate(e.data.href);return}
       if(action==='ready'&&!sent){
         sent=true
-        const types=Object.fromEntries([...fields].filter(([,v])=>['text','textarea','richtext','markdown','image','url','file','tags'].includes(v)))
-        const payload=rows().map(row=>{
-          const item={}
-          for(const key of new Set([...Object.keys(types),'id','slug'])){
-            const v=row[key]
-            if((types[key]==='tags'&&Array.isArray(v)&&v.every(x=>typeof x==='string'))||['string','number'].includes(typeof v))item[key]=v
-          }
-          return item
-        })
         const dest=frame
-        for(const row of payload)for(const key of Object.keys(row)){
-          const media=types[key]==='image'&&state.pendingUploads?.[row[key]]?.file
-          if(media&&media.type.startsWith('image/'))row[key]=media
-        }
-        if(dest===frame)send({action:'start',key:col.key,fields:types,rows:payload,mode,list})
+        try{
+          page=await (loading??=load())
+          if(dest!==frame||!active())return
+          const models=[...page.values()].map(packet)
+          send({action:'start',...models.find(m=>m.key===col.key),models,mode,scroll,focusItem})
+          focusItem=null
+        }catch(err){loading=null;sent=false;note('Gagal memuat halaman · '+err.message)}
         return
       }
+      if(action==='save'&&ready&&mode==='edit'){save.click();return}
+      if(action==='scroll'&&Number.isFinite(value)){scroll=value;return}
       if(action==='count'&&sent){
         ready=true;clearTimeout(timer)
-        note(count?count+' bidang · '+(state.dirty?'Draf belum disimpan':mode==='edit'?'Klik teks atau gambar':'Preview'):'Tidak ada bidang terhubung di halaman ini. Gunakan Form.')
+        note(count?count+' bidang · '+(state.dirty?'Draf belum disimpan':'Klik teks untuk mengedit'):'Tidak ada penanda Gitara di halaman ini.')
         return
       }
-      if(ready&&mode==='edit'&&list&&action==='add'){api.item(null);return}
-      if(!ready||mode!=='edit'||!Number.isInteger(index)||index<0||index>=rows().length)return
-      if(action==='change'&&['text','textarea'].includes(fields.get(key))&&typeof value==='string'){
-        if(list){
-          state.listData[index]={...state.listData[index],[key]:value}
-          api.dirty()
-        }else{
-          const input=Array.from(document.querySelectorAll('#single-form [data-field]')).find(x=>x.dataset.field===key)
-          if(!input||input.disabled||input.type==='hidden')return
-          input.value=value
-          input.dispatchEvent(new Event('input',{bubbles:true}))
-        }
-        save.disabled=!state.dirty;note(state.dirty?'Draf belum disimpan':'Tersimpan')
-      }else if(action==='field'&&fields.has(key)){
-        if(list)api.item(index);else form()
-        focus(key)
-      }else if(list){
-        if(action==='edit')api.item(index)
-        if(action==='delete')api.remove(index)
-        if(action==='duplicate')api.duplicate(index)
-        if(action==='up'||action==='down')api.reorder(index,action==='up'?-1:1)
-      }
+      if(!ready||!page||mode!=='edit')return
+      try{modify(e.data);if(state.dirty)note('Draf belum disimpan · '+[...page.values()].filter(x=>x.changed).map(x=>x.col.label).join(', '))}catch(err){note(err.message)}
     }
     listener=message;addEventListener('message',listener)
     frame.onload=()=>{
-      clearTimeout(timer);sent=false;ready=false
+      clearTimeout(timer)
       send({action:'hello'})
       timer=setTimeout(()=>{if(!ready)note('Bridge belum terhubung. Periksa URL website atau kembali ke Form.')},5500)
     }

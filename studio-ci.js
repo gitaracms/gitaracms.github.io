@@ -27,9 +27,36 @@ function popup(start) {
   dialog.setAttribute('aria-labelledby','ci-title')
   dialog.style.cssText = 'width:min(430px,92vw);max-height:90dvh;padding:24px;border-radius:18px;overflow-wrap:anywhere'
   dialog.innerHTML = `
+    <style>
+      #save-ci[open]{animation:ciEnter .26s cubic-bezier(.2,.8,.3,1)}
+      #save-ci time{font-variant-numeric:tabular-nums;color:var(--dim)}
+      #save-ci .ci-flow{display:flex;align-items:center;gap:8px;margin:23px 0 18px;font-size:12px;font-weight:600}
+      #save-ci .ci-flow span{display:flex;align-items:center;gap:5px;color:var(--dim)}
+      #save-ci .ci-flow i{position:relative;height:2px;flex:1;background:var(--edge);overflow:hidden}
+      #save-ci .ci-flow b{border-radius:50%;width:23px;height:23px;display:grid;place-items:center;position:relative;background:var(--well);font-size:12px}
+      #save-ci .ci-flow [aria-current]{color:var(--accent)}
+      #save-ci [aria-current] b:before{content:'';position:absolute;inset:-1px;border-radius:50%;border:2px solid #ffda6038;border-top-color:currentColor;animation:ciTurn .95s linear infinite}
+      #save-ci [aria-current]+i:before{content:'';position:absolute;inset:0;background:var(--accent);animation:ciPass 1.35s ease-in-out infinite}
+      #save-ci .ci-flow .done b{color:#141517;background:var(--accent);animation:ciEnter .25s ease-out}
+      #save-ci .ci-flow .done+i{background:var(--accent)}
+      #save-ci .ci-flow .done{color:var(--ink)}
+      #save-ci .ci-flow .warning b{background:#ffb098}
+      #save-ci h2{line-height:1.25}
+      #save-ci ul{margin-bottom:12px}
+      #save-ci a{display:block;color:var(--accent);margin:12px 0;font-size:13px}
+      #save-ci button{margin-top:14px}
+      @keyframes ciEnter{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+      @keyframes ciTurn{to{transform:rotate(360deg)}}
+      @keyframes ciPass{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+      @media(prefers-reduced-motion:reduce){#save-ci[open],#save-ci * ,#save-ci *:before{animation:none!important}}
+      @media(max-width:380px){#save-ci .ci-flow{gap:4px;font-size:11px}}
+    </style>
     <header style="display:flex;justify-content:space-between;font-size:13px"><b>GITARA / CI</b><time></time></header>
-    <h2 id="ci-title" aria-live="polite" style="font-size:21px;margin:16px 0 10px"></h2>
-    <progress style="width:100%;accent-color:#fddb45"></progress>
+    <div class="ci-flow" aria-label="Tahap penyimpanan">
+      <span><b>1</b>Commit</span><i></i><span><b>2</b>CI</span><i></i><span><b>3</b>Hasil</span>
+    </div>
+    <h2 id="ci-title"  aria-live="polite" style="font-size:21px;margin:16px 0 10px"></h2>
+
     <p style="margin:12px 0"></p>
     <ul style="font-size:14px;display:grid;gap:8px"></ul>
     <a hidden target="_blank" rel="noopener noreferrer" style="text-decoration:underline;font-size:14px"></a>
@@ -57,8 +84,24 @@ function popup(start) {
   dialog.onclose = () => { clearInterval(timer); dialog.remove() }
   document.body.append(dialog)
   dialog.showModal()
+  const steps=Array.from(dialog.querySelectorAll('.ci-flow span'))
   function status(title,detail) {
-    if(get('h2').textContent !== title)get('h2').textContent = title
+    const stage=locked?(get('a').hidden?0:1):2
+    steps.forEach((step,i)=>{
+      const complete=i<stage||!locked
+      const warn=!locked&&title!=='CI berhasil'&&i>0
+      step.classList.toggle('done',complete)
+      step.classList.toggle('warning',warn)
+      if(i===stage&&locked)step.setAttribute('aria-current','step')
+      else step.removeAttribute('aria-current')
+      step.querySelector('b').textContent=warn?'!':complete?'✓':String(i+1)
+    })
+    const heading=get('h2')
+    if(heading.textContent!==title){
+      heading.textContent=title
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        heading.animate?.([{opacity:.35,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:210,easing:'ease-out'})
+    }
     get('p').textContent = detail
   }
   status('Menyimpan perubahan','Mengirim data ke GitHub…')
@@ -67,7 +110,7 @@ function popup(start) {
     clearInterval(timer)
     locked = false
     status(title,detail)
-    get('progress').hidden = get('aside').hidden = true
+    get('aside').hidden = true
     button.hidden = false
     button.textContent = 'Kembali ke editor'
     button.onclick = () => dialog.close()

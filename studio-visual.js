@@ -48,12 +48,12 @@ export function visualEditor(state,api){
     return map
   }
   function packet({col:c,rows}){
-    const fields=Object.fromEntries(c.fields.filter(f=>['text','richtext','markdown','textarea','image','tags','file','url'].includes(f.type)).map(f=>[f.key,f.type]))
+    const fields=Object.fromEntries(c.fields.filter(f=>['text','richtext','markdown','textarea','image','tags','file','url','number','boolean'].includes(f.type)).map(f=>[f.key,f.type]))
     return {key:c.key,list:c.type==='list',fields,rows:rows.map(row=>{
       const data={}
       for(const key of new Set([...Object.keys(fields),'slug','id'])){
         const value=row[key]
-        if(['string','number'].includes(typeof value)||fields[key]==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){
+        if(['string','number','boolean'].includes(typeof value)||fields[key]==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){
           data[key]=(fields[key]==='image'&&state.pendingUploads?.[value]?.file)||value
         }
       }
@@ -89,7 +89,8 @@ export function visualEditor(state,api){
     const list=c.type==='list'
     if(!row&&!(list&&action==='add'))return
     const before=snapshot(entry)
-    if(action==='change'&&field?.type==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){row[key]=value}
+    if(action==='change'&&field?.type==='number'&&typeof value==='number'&&Number.isFinite(value)){row[key]=value}
+    else if(action==='change'&&field?.type==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){row[key]=value}
     else if(action==='change'&&typeof value==='string'&&['text','textarea','markdown','richtext'].includes(field?.type)){
       row[key]=value
     }else if(action==='image'&&field?.type==='image'){
@@ -105,6 +106,7 @@ export function visualEditor(state,api){
       if(title)item[title]=action==='add'?'Item baru':String(item[title]||'Item')+' (salinan)'
       if(has('slug')||item.slug)item.slug='item-'+crypto.randomUUID().slice(0,8)
       if(action==='add'){
+        if(data.featured===true&&c.fields.some(f=>f.key==='featured'&&f.type==='boolean'))item.featured=true
         if(has('badge_en')){item.badge_en='Category';item.badge_id='Kategori'}
         if(has('blurb_en')){item.blurb_en='Describe your project';item.blurb_id='Deskripsi proyek'}
         if(has('category'))item.category='Kategori'

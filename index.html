@@ -974,7 +974,7 @@
 
   /* ---------- Schema helpers ---------- */
   import {splitMarkdown, joinMarkdown} from './content.js';
-  import {attachPreview} from './preview.js';
+  import {visualEditor, releaseVisual} from './studio-visual.js';
   function mountEditors(root) {
     if (root.querySelector('textarea[data-format]')) import('./editor.js?v=visual2').then(m=>m.mount(root)).catch(()=>toast('Editor','Gunakan mode sumber untuk saat ini.','warning'));
   }
@@ -1546,6 +1546,7 @@
     </section>`;
   }
   function renderView() {
+    releaseVisual();
     if (!state.activeWorkspace) {
       if (state.connecting) renderLoadingView(); else renderEmptyView();
       return;
@@ -1579,6 +1580,13 @@
     }
     if(['list','single'].includes(state.viewStatus)){
       editSession?.mount($('view-root'));updateDirtyUI();
+      visualEditor(state,{
+        item:openItemDialog,remove:deleteListItem,reorder:moveItem,dirty:markDirty,render:renderView,
+        duplicate:i=>$('view-root').querySelector('[data-action="list-edit"][data-index="'+i+'"]')?.nextElementSibling?.click(),
+        move:d=>editSession?.move(d),
+        read:()=>collectFields($('single-form'),state.collection.fields,state.singleData||{}),
+        save:()=>state.viewStatus==='single'?saveSingle():saveList()
+      });
     }
     wireImageFallback($('view-root'));
   }
@@ -1668,7 +1676,7 @@
     mountFields(root,col.fields);
     mountConditions($('single-form'),col.fields,data);
     mountEditors(root);
-    attachPreview($('single-form'), col, state.activeWorkspace?.liveUrl);
+
     updateDirtyUI();
   }
   async function saveSingle() {
@@ -1826,11 +1834,22 @@
     </section>`;
     updateDirtyUI();
   }
+  function projectIssue(col,row,index) {
+    if(!['works','projects'].includes(col.key)||!col.fields.some(f=>f.key==='slug'))return '';
+    if(!String(row.slug||'').trim()||/[/?#]/.test(row.slug)||['.','..'].includes(row.slug))return 'Isi slug URL proyek yang valid.';
+    if(state.listData.some((x,i)=>i!==index&&x.slug===row.slug))return 'Slug proyek sudah digunakan.';
+    if(col.fields.some(f=>['name','title'].includes(f.key))&&!String(row.name||row.title||'').trim())return 'Isi judul proyek.';
+    return '';
+  }
   async function saveList() {
     if (state.savingSingle || !state.cms || !state.collection || state.viewStatus !== 'list') return;
     if (!state.dirty) return;
     const col = state.collection;
     const payload = Array.isArray(state.listData) ? state.listData : [];
+    for(const [i,row] of payload.entries()){
+      const error=projectIssue(col,row,i)
+      if(error){alert('Item '+(i+1)+' · '+error);return}
+    }
     state.savingSingle = true;
     const btn = $('list-save');
     if (btn) setButtonBusy(btn, true, 'Menyimpan...');
@@ -1930,7 +1949,7 @@
     if (!form) return;
     const baseItem = session.mode === 'edit' && state.listData[session.index] && typeof state.listData[session.index] === 'object' ? state.listData[session.index] : {};
     const payload = collectFields(form, col.fields, baseItem);
-    const issue=validateRecord(col.fields,payload);
+    const issue=validateRecord(col.fields,payload)||projectIssue(col,payload,session.index);
     if(issue){
       const error=$('item-form-error');
       error.textContent=issue;error.classList.remove('hidden');error.scrollIntoView({block:'center'});

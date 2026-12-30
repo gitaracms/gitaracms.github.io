@@ -692,3 +692,29 @@ Sumber aktif adalah branch `main` pada folder root. Jika memakai workflow `.gith
 Untuk situs lama, perbarui salinan `gitara-forms.js` dan gunakan `mountGitara`. Bandingkan skema situs dengan hasil inisialisasi baru di folder sementara. Gabungkan hanya field yang dibutuhkan. Untuk kartu konten, isi `gitara.showcase` dengan ID koleksi daftar, gunakan `features.showcase` dan `features.search` untuk menyalakan atau mematikan tampilan dan pencarian. Kartu menampilkan teks biasa. Jangan pilih koleksi yang sudah dirender sendiri bila tidak ingin tampil dua kali.
 
 Untuk katalog gunakan `features.perKg` bernilai `true`. Untuk restoran tambahkan field `allergens` bertipe `tags` pada menu. Field lain yang baru adalah `projects.role` dan `services.turnaround` bertipe `text`, `programs.startDate` bertipe `date`, serta `actionUrl` bertipe `url` untuk koleksi Custom. Semua data ini bersifat publik.
+
+## Visual Editor
+
+Pilih koleksi di Studio, buka **Visual Editor**, lalu izinkan pengiriman draf hanya ke situs yang kamu percaya. Klik teks untuk mengetik. Klik gambar atau rich text untuk membuka formulir terkait. Gunakan **＋** untuk menambah item dan **⋮** untuk mengedit, menduplikasi, mengurutkan atau menghapusnya. **Preview** menyembunyikan kontrol. **← Form** kembali ke formulir dengan draf yang sama. Klik **Simpan** untuk membuat commit.
+
+### Integrasi situs
+
+Gunakan `preview.js` terbaru dari Gitara. Jalankan modul sekali pada tiap halaman setelah situs siap. Jika sudah memanggil `enableGitaraPreview()` versi terbaru, integrasi visual sudah aktif.
+
+```html
+<h1 data-gitara="profile.name">Nama</h1>
+<section data-gitara-collection="projects">
+  <article data-gitara-item="toko">
+    <h2 data-gitara="title">Toko</h2>
+    <img data-gitara="cover" src="/toko.jpg" alt="Toko">
+  </article>
+</section>
+<script type="module">
+  import {enableGitaraVisual} from './preview.js'
+  enableGitaraVisual()
+</script>
+```
+
+Sesuaikan nama koleksi dan bidang dengan skema. Pasang penanda item di dalam perulangan dengan slug atau ID unik. Nilai kosong memakai urutan data jika daftar tampil lengkap tanpa filter. Untuk merender ulang daftar saat menambah atau menghapus, panggil `enableGitaraVisual('https://gitaracms.github.io', {render({key,rows}) { if (key === 'projects') renderProjects(rows) }})` dengan fungsi render milik situs. Gunakan textContent untuk teks draf. Draf hanya memuat bidang yang didukung dari koleksi aktif.
+
+Situs harus mengizinkan penyematan dari Studio dan menggunakan origin HTTPS berbeda. Tandai elemen yang menunggu animasi dengan `data-gitara-reveal` dan layar pemuatan dengan `data-gitara-preloader`. Untuk animasi JavaScript khusus, periksa mode `gitara-mode=edit` di iframe dan tampilkan keadaan akhir. Form Editor tetap tersedia untuk situs lama dan bidang tanpa penanda.

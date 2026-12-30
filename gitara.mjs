@@ -81,13 +81,14 @@ async function main() {
       await writeFile(resolve(root,path),JSON.stringify(value,null,2)+'\n',{flag:'wx'});
     }
   },chosen);
-  for(const file of ['gitara-forms.js','gitara-display.js','DISPLAY-LICENSES.txt']){
+  for(const file of ['gitara-forms.js','gitara-display.js','DISPLAY-LICENSES.txt','preview.js']){
     const helper=resolve(root,file);
     if(!await stat(helper)){
       console.log('+',helper);
       if(!values['dry-run']) await writeFile(helper,await readFile(new URL(file,import.meta.url)),{flag:'wx'});
     }else console.log('Pertahankan',helper);
   }
+  console.log("Visual Editor: import { enableGitaraVisual } from './preview.js'; enableGitaraVisual(); Petunjuk: https://github.com/gitaracms/gitaracms.github.io#visual-editor");
   console.log('Pasang mountGitara di frontend. Panduan: https://gitaracms.github.io/panduan.html#forms');
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

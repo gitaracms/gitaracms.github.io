@@ -1,3 +1,26 @@
+// Only expose existing string leaves explicitly selected by the site schema.
+export function visualLeaves(patterns,row){
+  const leaves=new Map()
+  function walk(obj,parts,path,type){
+    if(!obj||typeof obj!=='object')return
+    const [part,...rest]=parts
+    const keys=part==='*'&&Array.isArray(obj)?Object.keys(obj):[part]
+    for(const key of keys){
+      if(!Object.hasOwn(obj,key))continue
+      const name=path?path+'.'+key:key
+      if(rest.length)walk(obj[key],rest,name,type)
+      else if(typeof obj[key]==='string')leaves.set(name,{obj,key,type})
+    }
+  }
+  for(const [pattern,type] of Object.entries(patterns||{})){
+    const parts=pattern.split('.')
+    if(parts.length<2||parts.length>10||!['text','textarea','url'].includes(type))continue
+    if(parts.some(k=>['__proto__','constructor','prototype'].includes(k)||!/^([a-zA-Z_]\w*|\*)$/.test(k)))continue
+    walk(row,parts,'',type)
+  }
+  return leaves
+}
+
 const el=(tag,text='',css='')=>Object.assign(document.createElement(tag),{textContent:text,style:css})
 const button=(label,onclick)=>Object.assign(el('button',label),{type:'button',className:'btn btn-secondary btn-sm',onclick})
 let current,lastPage
@@ -74,6 +97,10 @@ export function visualEditor(state,api){
           data[key]=(fields[key]==='image'&&state.pendingUploads?.[value]?.file)||value
         }
       }
+      for(const [path,{obj,key,type}] of visualLeaves(c.visualPaths,row)){
+        fields[path]=type==='url'?'text':type
+        data[path]=obj[key]
+      }
       return data
     })}
   }
@@ -106,7 +133,17 @@ export function visualEditor(state,api){
     const list=c.type==='list'
     if(!row&&!(list&&action==='add'))return
     const before=snapshot(entry)
-    if(action==='change'&&field?.type==='number'&&typeof value==='number'&&Number.isFinite(value)){row[key]=value}
+    if(action==='change'&&typeof key==='string'&&key.includes('.')&&!field){
+      const leaf=visualLeaves(c.visualPaths,row).get(key)
+      if(!leaf||typeof value!=='string')return
+      if(leaf.type==='url'){
+        let url
+        try{url=new URL(value)}catch{}
+        if(!url||!['https:','http:'].includes(url.protocol)||url.username||url.password)
+          throw Error('URL tidak valid. Draf masih memakai URL sebelumnya.')
+      }
+      leaf.obj[leaf.key]=value
+    }else if(action==='change'&&field?.type==='number'&&typeof value==='number'&&Number.isFinite(value)){row[key]=value}
     else if(action==='change'&&field?.type==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){row[key]=value}
     else if(action==='change'&&typeof value==='string'&&['text','textarea','markdown','richtext'].includes(field?.type)){
       row[key]=value

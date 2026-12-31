@@ -981,13 +981,13 @@
 
   /* ---------- Schema helpers ---------- */
   import {splitMarkdown, joinMarkdown} from './content.js';
-  import {visualEditor, releaseVisual} from './studio-visual.js?v=nav4';
+  import {visualEditor, releaseVisual} from './studio-visual.js?v=detail5';
   function mountEditors(root) {
     if (root.querySelector('textarea[data-format]')) import('./editor.js?v=visual2').then(m=>m.mount(root)).catch(()=>toast('Editor','Gunakan mode sumber untuk saat ini.','warning'));
   }
   const FIELD_TYPES = [...extendedTypes,'markdown','richtext','text', 'textarea', 'image', 'file', 'gallery', 'url', 'tags', 'number'];
-  function normalizeSchema(raw) {
-    raw=resolveSchema(activePages(raw));
+  function normalizeSchema(rawInput) {
+    const raw=resolveSchema(activePages(rawInput));
     const cols = Array.isArray(raw && raw.collections) ? raw.collections : [];
     const used = new Set();
     const collections = [];
@@ -1021,6 +1021,13 @@
       const markdown = /\.md$/i.test(file);
       if (markdown && c.type === 'list') throw Error('Gunakan single untuk file Markdown.');
       collections.push({
+        visualPaths:Object.fromEntries(Object.entries(c.visualPaths||{}).filter(([path])=>{
+          const [root,,child]=path.split('.');
+          const field=fields.find(f=>f.key===root);
+          if(raw.features?.[key+'.'+root]===false||raw.features?.[root]===false)return false;
+          if(!field&&rawInput.collections?.find(x=>(x.id??x.key)===key)?.fields?.some(f=>(f.key??f.name)===root))return false;
+          return field?.type!=='repeater'||field.fields.some(f=>f.key===child);
+        })),
         route:typeof c.route==='string'?c.route:'',
         markdown, preview:c.preview === true,
         key,

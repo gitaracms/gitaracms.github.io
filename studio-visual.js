@@ -14,7 +14,7 @@ export function visualLeaves(patterns,row){
   }
   for(const [pattern,type] of Object.entries(patterns||{})){
     const parts=pattern.split('.')
-    if(parts.length<2||parts.length>10||!['text','textarea','url'].includes(type))continue
+    if(parts.length<2||parts.length>10||!['text','textarea','url','image','richtext'].includes(type))continue
     if(parts.some(k=>['__proto__','constructor','prototype'].includes(k)||!/^([a-zA-Z_]\w*|\*)$/.test(k)))continue
     walk(row,parts,'',type)
   }
@@ -99,7 +99,7 @@ export function visualEditor(state,api){
       }
       for(const [path,{obj,key,type}] of visualLeaves(c.visualPaths,row)){
         fields[path]=type==='url'?'text':type
-        data[path]=obj[key]
+        data[path]=(type==='image'&&state.pendingUploads?.[obj[key]]?.file)||obj[key]
       }
       return data
     })}
@@ -133,9 +133,9 @@ export function visualEditor(state,api){
     const list=c.type==='list'
     if(!row&&!(list&&action==='add'))return
     const before=snapshot(entry)
-    if(action==='change'&&typeof key==='string'&&key.includes('.')&&!field){
-      const leaf=visualLeaves(c.visualPaths,row).get(key)
-      if(!leaf||typeof value!=='string')return
+    const leaf=row&&!field&&typeof key==='string'&&key.includes('.')?visualLeaves(c.visualPaths,row).get(key):null
+    if(action==='change'&&leaf){
+      if(leaf.type==='image'||typeof value!=='string')return
       if(leaf.type==='url'){
         let url
         try{url=new URL(value)}catch{}
@@ -147,12 +147,19 @@ export function visualEditor(state,api){
     else if(action==='change'&&field?.type==='tags'&&Array.isArray(value)&&value.every(x=>typeof x==='string')){row[key]=value}
     else if(action==='change'&&typeof value==='string'&&['text','textarea','markdown','richtext'].includes(field?.type)){
       row[key]=value
-    }else if(action==='image'&&field?.type==='image'){
+    }else if(action==='image'&&(field?.type==='image'||leaf?.type==='image')){
+      const [root,,child]=key.split('.')
+      const parent=c.fields.find(f=>f.key===root)
+      const upload=field||(parent?.type==='repeater'?parent.fields.find(f=>f.key===child):parent)
+      // For custom blocks, use the collection's configured gallery upload location.
+      const config=upload??c.fields.find(f=>f.type==='gallery')
+      if(!config||!['gallery','image'].includes(config.type))return
       const file=data.file
-      if(!(file instanceof File)||!/^image\/(png|jpeg|webp|gif|avif)$/.test(file.type)||file.size>5242880||!api.accept(file,field.accept||''))throw Error('Pilih gambar sesuai skema, maksimal 5 MB.')
-      const path=(field.folder||'assets/uploads')+'/'+crypto.randomUUID()+'.'+file.type.split('/')[1]
+      if(!(file instanceof File)||!/^image\/(png|jpeg|webp|gif|avif)$/.test(file.type)||file.size>5242880||!api.accept(file,config.accept||''))throw Error('Pilih gambar sesuai skema, maksimal 5 MB.')
+      const path=(config.folder||'assets/uploads')+'/'+crypto.randomUUID()+'.'+file.type.split('/')[1]
       state.pendingUploads[path]={file,url:URL.createObjectURL(file)}
-      row[key]=path
+      if(leaf)leaf.obj[leaf.key]=path
+      else row[key]=path
     }else if(list&&['duplicate','add'].includes(action)){
       const item=action==='add'?{}:structuredClone(row)
       const has=k=>c.fields.some(f=>f.key===k)

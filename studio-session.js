@@ -183,7 +183,7 @@ export function editing(state,render,open){
   }
   function mount(root){
     const bar=make('div');
-    bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px;font-size:13px';
+    bar.className='editor-actions';
     undo=button('Urungkan',()=>{if(active()&&history.back)apply(history.move(-1))});
     redo=button('Ulangi',()=>{if(active()&&history.forward)apply(history.move(1))});
     bar.append(undo,redo,button('Riwayat',versions),button('Cari semua',search));
@@ -196,7 +196,7 @@ export function editing(state,render,open){
       if(!enabled){local(scope,null);status.textContent='';restore.remove()}
       else if(!local(scope))persist();
     };
-    label.prepend(toggle);bar.append(label,status);
+    label.className='draft-choice';label.prepend(toggle);bar.append(label,status);
     const saved=local(scope),restore=button('Pulihkan draf',()=>{
       if(active()&&confirm('Muat draf perangkat ini ke editor?'))apply(saved.data);
     });

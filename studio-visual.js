@@ -30,11 +30,17 @@ export function visualEditor(state,api){
   const routeKey=JSON.stringify([ws.owner,ws.repo,ws.branch,home])
   if(lastPage?.key===routeKey)url=new URL(lastPage.href)
   const scope='gitara:page:'+JSON.stringify([ws.owner,ws.repo,ws.branch,url.origin])
-  const bar=el('div','','display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:12px')
+  const bar=el('div');bar.className='editor-modes'
   const root=document.getElementById('view-root')
   root.prepend(bar)
   const visual=button('Visual Editor',()=>open('edit'))
-  bar.append(visual,button('Preview',()=>open('preview')),el('small','Form Editor aktif'))
+  const preview=button('Preview',()=>open('preview'))
+  const formLabel=el('strong','Form Editor')
+  formLabel.title='Mode aktif'
+  for(const [target,id] of [[visual,'grid'],[preview,'eye'],[formLabel,'edit']]){
+    target.insertAdjacentHTML('afterbegin','<svg width="17" height="17" aria-hidden="true"><use href="#i-'+id+'"/></svg>')
+  }
+  bar.append(formLabel,visual,preview)
   const info=el('small','Integrasi '+(state.rawSchema?.gitaraIntegration?.version??'lama'))
   bar.append(info)
   const label=info.textContent

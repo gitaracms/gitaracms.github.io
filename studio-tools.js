@@ -153,7 +153,7 @@ export function fieldPack(fields,types,depth=0){
     if(typeof k!=='string'||!/^[a-zA-Z_][\w-]*$/.test(k)||['__proto__','constructor','prototype'].includes(k)||used.has(k)||!types.includes(f.type))throw Error('Periksa kunci dan jenis field '+k);
     used.add(k);
     const next={key:k,type:f.type,label:String(f.label||k)};
-    for(const p of ['section','accept','when','formula','collection','valueKey','labelKey','format'])
+    for(const p of ['optIn','feature','section','accept','when','formula','collection','valueKey','labelKey','format'])
       if(typeof f[p]==='string')next[p]=f[p];
     for(const p of ['min','max'])if(Number.isFinite(f[p]))next[p]=f[p];
     if(f.required===true)next.required=true;
@@ -181,11 +181,18 @@ export function builder(raw,types,save){
     const cid=control(add,'ID baru','',()=>{});
 
     const kind=control(add,'Bentuk','list',()=>{},['list','single']);
+    const template=cols.filter(x=>x.fields?.length&&id(x));
+    const source=control(add,'Gunakan template','',()=>{},['',...template.map(id)]);
+    source.options[0].textContent='Kosong';
     add.append(button('Tambah koleksi',()=>{
       const k=cid.value.trim(),file='data/'+k+'.json';
       if(!valid(k)||cols.some(x=>id(x)===k||x.file?.replace(/^\.\//,'')===file))return error.textContent='Pilih ID unik, diawali huruf.';
-      current=cols.push({id:k,label:k,file,type:kind.value,fields:[]})-1;
-      dirty=true;render();
+      const parent=template.find(x=>id(x)===source.value);
+      try{
+        const fields=parent?fieldPack(parent.fields,types):[];
+        current=cols.push({id:k,label:k,file,type:kind.value,fields})-1;
+        dirty=true;render();
+      }catch(e){error.textContent=e.message}
     }));
     body.append(add);
     control(body,'Nama di sidebar',c.label||id(c),v=>c.label=v);
@@ -237,19 +244,29 @@ export function builder(raw,types,save){
       if(f.type==='computed')prop('Rumus (contoh harga * jumlah)','formula');
       if(['multiRelation','relation'].includes(f.type)){prop('ID koleksi daftar','collection');prop('Kunci unik (default id)','valueKey');prop('Label (default title)','labelKey')}
       if(f.type==='repeater'){
-        const nested=node('details');nested.append(node('summary','Kolom per baris'));
-        const entries=f.fields??=[];
-        for(const sub of entries)control(nested,key(sub)+' · '+sub.type,sub.label||key(sub),v=>sub.label=v);
-        const name=control(nested,'Kunci kolom','',()=>{});
-        const kind=control(nested,'Jenis kolom','text',()=>{},['text','textarea','number','currency','date','time','boolean','url','email','color']);
-        nested.append(button('Tambah kolom',()=>{
-          const k=name.value.trim();
-          if(!valid(k)||entries.some(x=>key(x)===k))return error.textContent='Kunci kolom tidak valid atau sudah digunakan.';
-          const sub={key:k,type:kind.value,label:k};
-          entries.push(sub);control(nested,k+' · '+sub.type,k,v=>sub.label=v);
-          dirty=true;name.value='';
-        }));
-        panel.append(nested);
+        function editColumns(group,depth){
+          const nested=node('details');
+          nested.append(node('summary',depth?'Kolom '+key(group):'Kolom per baris'));
+          const entries=group.fields??=[];
+          const drawColumn=sub=>{
+            control(nested,key(sub)+' · '+sub.type,sub.label||key(sub),v=>sub.label=v);
+            if(sub.type==='repeater'&&depth<7)nested.append(editColumns(sub,depth+1));
+          };
+          entries.forEach(drawColumn);
+          const name=control(nested,'Kunci kolom','',()=>{});
+          const kinds=['text','textarea','number','currency','date','time','boolean','url','email','color'];
+          if(depth<7)kinds.push('repeater');
+          const kind=control(nested,'Jenis kolom','text',()=>{},kinds);
+          nested.append(button('Tambah kolom',()=>{
+            const k=name.value.trim();
+            if(!valid(k)||entries.some(x=>key(x)===k))return error.textContent='Kunci kolom tidak valid atau sudah digunakan.';
+            const sub={key:k,type:kind.value,label:k};
+            if(sub.type==='repeater')sub.fields=[{key:'title',type:'text',label:'Judul'}];
+            entries.push(sub);drawColumn(sub);dirty=true;name.value='';
+          }));
+          return nested;
+        }
+        panel.append(editColumns(f,0));
       }
       if(f.type==='file')prop('Format file (.pdf, .mp3, …)','accept');
       for(const step of [-1,1])if(fields[i+step])panel.append(button(step<0?'↑ Naik':'↓ Turun',()=>{
@@ -272,7 +289,9 @@ export function builder(raw,types,save){
   };
   if(draft.features){
     const flags=node('details');flags.append(node('summary','Fitur website'));
-    for(const [k,v] of Object.entries(draft.features))if(typeof v==='boolean')control(flags,k,v,val=>draft.features[k]=val,'checkbox');
+    const labels=new Map(cols.flatMap(c=>(c.fields||[]).filter(f=>f.optIn).map(f=>[f.optIn,(c.label||id(c))+' · '+(f.label||key(f))])));
+    for(const [k,v] of Object.entries(draft.features))if(typeof v==='boolean')
+      control(flags,labels.get(k)||k,v,val=>draft.features[k]=val,'checkbox');
     d.append(flags);
   }
   const commit=button('Simpan struktur',async()=>{
@@ -294,6 +313,20 @@ export function builder(raw,types,save){
   render();
 }
 const formats={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',avif:'image/avif',gif:'image/gif',svg:'image/svg+xml',pdf:'application/pdf',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime'};
+export async function optimizePhoto(file){
+  if(!['image/jpeg','image/png'].includes(file.type))return file;
+  const image=await createImageBitmap(file);
+  try{
+    const ratio=Math.min(1,1920/Math.max(image.width,image.height));
+    const surface=document.createElement('canvas');
+    surface.width=Math.max(1,Math.round(image.width*ratio));
+    surface.height=Math.max(1,Math.round(image.height*ratio));
+    surface.getContext('2d').drawImage(image,0,0,surface.width,surface.height);
+    const blob=await new Promise(done=>surface.toBlob(done,'image/webp',0.84));
+    if(!blob||blob.type!=='image/webp'||blob.size>=file.size)return file;
+    return new File([blob],file.name.replace(/\.[^.]+$/,'')+'.webp',{type:blob.type});
+  }finally{image.close()}
+}
 export async function library(cms,allow=()=>true,pick){
   const d=modal('Pustaka media'),status=node('p','Memuat file…'),grid=node('section');
   let paths=[],limit=30;
@@ -324,15 +357,29 @@ export async function library(cms,allow=()=>true,pick){
     paths=tree.tree.filter(x=>x.type==='blob'&&Object.hasOwn(formats,ext(x.path))).map(x=>x.path);
     if(tree.truncated)d.append(node('p','GitHub hanya mengembalikan sebagian daftar.'));
     if(!pick){
+      const optimize=control(d,'Optimalkan foto JPG/PNG statis ke WebP (maks. 1920 px)',false,()=>{},'checkbox');
+      d.insertBefore(optimize.parentElement,status);
       const upload=control(d,'Unggah langsung ke repo (maks. 20 MB)','',()=>{},'file');
       upload.accept=Object.keys(formats).map(x=>'.'+x).join(',');
+      upload.multiple=true;
       upload.onchange=async()=>{
-        const file=upload.files[0];
+        const files=[...upload.files];
+        const file=files[0];
         if(!file)return;
-        if(!Object.hasOwn(formats,ext(file.name))||file.size>20*1024**2)return status.textContent='Periksa format dan ukuran file.';
-        upload.disabled=true;status.textContent='Mengunggah…';
-        try{paths.unshift(await cms.uploadMedia(file));search.value='';draw()}catch(e){status.textContent=e.message}
-        finally{upload.disabled=false;upload.value=''}
+        if(files.length>10||files.some(f=>!Object.hasOwn(formats,ext(f.name))||f.size>20*1024**2))
+          return status.textContent='Pilih hingga 10 file dengan format yang didukung, maksimal 20 MB per file.';
+        upload.disabled=optimize.disabled=true;
+        let done=0;
+        try{
+          for(const f of files){
+            if(!d.open)break;
+            status.textContent='Mengunggah '+(done+1)+' / '+files.length;
+            paths.unshift(await cms.uploadMedia(optimize.checked?await optimizePhoto(f):f));
+            done++;
+          }
+          search.value='';draw();status.textContent=done+' file diunggah.';
+        }catch(e){draw();status.textContent=done+' file berhasil. '+e.message}
+        finally{upload.disabled=optimize.disabled=false;upload.value=''}
       };
       d.insertBefore(upload.parentElement,status);
       d.insertBefore(node('p','Pilih file untuk menyalin lokasinya.'),grid);

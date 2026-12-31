@@ -116,7 +116,42 @@ export function withFeatures(preset){
     flags.search=true;
   }
   schema.features={...flags,forms:true,contacts:true,whatsappOrder:true,emailOrder:true,...schema.features};
+  extendOptional(copy.schema);
   return copy;
+}
+
+// Add only declared extensions, preserving old keys, custom labels and switch values.
+export function extendOptional(schema){
+  const preset=schema.gitara?.preset;
+  const source=schema.gitara?.source||schema.gitara?.showcase;
+  const fields=(...rows)=>rows.map(([key,label,type='text'])=>({key,label,type}));
+  const group=(key,label,...rows)=>({key,label,type:'repeater',fields:fields(...rows)});
+  const extensions={
+    portfolio:group('projectTeam','Kontributor proyek',['name','Nama'],['role','Peran'],['url','Profil','url']),
+    landing:{key:'trustBadges',label:'Jaminan dan keunggulan',type:'tags'},
+    company:group('serviceOffices','Cabang penyedia layanan',['name','Cabang'],['address','Alamat'],['url','Peta','url']),
+    blog:{key:'shareArticle',label:'Bagikan artikel',type:'boolean'},
+    catalog:group('marketOffers','Harga per marketplace',['name','Marketplace'],['amount','Harga','currency'],['url','Tautan produk','url']),
+    restaurant:{key:'orderModes',label:'Metode pesanan',type:'tags'},
+    docs:{key:'guideNavigation',label:'Navigasi antarhalaman per versi',type:'boolean'},
+    education:group('studyCosts','Simulasi biaya pendidikan',['label','Komponen'],['amount','Biaya','currency'],['monthly','Per bulan','boolean']),
+    custom:group('resourceList','Daftar unduhan',['label','Nama'],['url','Tautan','url'],['size','Ukuran'])
+  };
+  if(!Object.hasOwn(extensions,preset))throw Error('Preset belum dikenali. Pertahankan schema kustom.');
+  const added=[];
+  function add(id,field){
+    if(!id)return;
+    const col=schema.collections.find(c=>collectionKey(c)===id);
+    if(!col?.fields||col.fields.some(f=>fieldKey(f)===field.key))return;
+    const optIn='opt.'+id+'.'+field.key;
+    if(Object.hasOwn(schema.features??{},optIn))return;
+    (schema.features??={})[optIn]=false;
+    col.fields.push({...field,optIn});
+    added.push(optIn);
+  }
+  add(preset==='restaurant'?'gitara':source,extensions[preset]);
+  add('gitara',group('pageLocales','SEO dan pilihan bahasa',['group','Grup halaman'],['lang','Bahasa (id, en)'],['url','URL halaman','url'],['title','Judul SEO'],['description','Deskripsi','textarea'],['image','Gambar sosial','url']));
+  return added;
 }
 export function resolveSchema(schema){
   const defaults=optionalFlags(schema);
@@ -131,10 +166,11 @@ export function resolveSchema(schema){
     if(!f)return [];
     const key=fieldKey(f),path=parent+'.'+key;
     if(!visible(f,key,path))return [];
+    if(path.endsWith('.marketOffers.amount')&&!active('price'))return [];
     if(priceKeys.includes(key)&&!active('price'))return [];
     if(key==='whatsapp'&&!active('whatsappOrder','contacts'))return [];
     if(parent==='gitara'){
-      if((formKeys.includes(key)||key==='name')&&!active('forms','enabled'))return [];
+      if((formKeys.includes(key)||key==='name'||key==='orderModes')&&!active('forms','enabled'))return [];
       if(key==='channels'&&!active('contacts'))return [];
     }
     if(f.type!=='repeater')return [f];
@@ -161,7 +197,7 @@ export function resolveSchema(schema){
     c.fields=c.fields.filter(f=>{
       if(['multiRelation','relation'].includes(f.type))return has(f.collection);
       const parent=collectionKey(c);
-      const required={branchPrices:'price',countdown:'promo',discountStart:'salePrice',discountEnd:'salePrice',githubStats:'repo',noticeType:'notice',progress:'curriculum'};
+      const required={studyCosts:'price',branchPrices:'price',countdown:'promo',discountStart:'salePrice',discountEnd:'salePrice',githubStats:'repo',noticeType:'notice',progress:'curriculum'};
       const dep=Object.hasOwn(required,fieldKey(f))?required[fieldKey(f)]:null;
       if(dep&&!active(dep,parent+'.'+dep))return false;
       if(['branchPrices','outlets'].includes(fieldKey(f))&&!has('locations'))return false;
@@ -183,8 +219,8 @@ export function resolveSchema(schema){
       collections.some(c=>collectionKey(c)==='locations'&&c.fields?.some(f=>fieldKey(f)==='whatsapp')));
     config.fields=config.fields.filter(f=>{
       const key=fieldKey(f);
-      if((formKeys.includes(key)||key==='name')&&!canForm)return false;
-      if(['shipping','serviceRate','taxRate','tableNumber','cart','minimum'].includes(key)&&!canOrder)return false;
+      if((formKeys.includes(key)||key==='name'||key==='orderModes')&&!canForm)return false;
+      if(['shipping','serviceRate','taxRate','tableNumber','cart','minimum','orderModes'].includes(key)&&!canOrder)return false;
       if(key==='currency'&&!collections.some(c=>[out.gitara.source,out.gitara.choices].includes(collectionKey(c))&&c.fields?.some(f=>fieldKey(f)==='price')))return false;
       if(key==='branches'&&!has('locations'))return false;
       return true;
@@ -370,7 +406,42 @@ function learning(card,item){
     detail.append(result);
   }
 }
+export function tuition(costs,months){
+  return list(costs).reduce((total,c)=>total+amount(c.amount)*(c.monthly?Math.max(1,Math.min(120,Math.trunc(Number(months)||1))):1),0);
+}
+function extraCards(card,item,format,base){
+  for(const [key,label] of [['projectTeam','Kontributor'],['serviceOffices','Cabang'],['resourceList','Unduhan']]){
+    const rows=list(item[key]).filter(x=>x?.name||x?.label);
+    if(!rows.length)continue;
+    const detail=fold(card,label);
+    for(const row of rows){
+      const title=[row.name||row.label,row.role,row.address,row.size].filter(Boolean).join(' · ');
+      const href=resource(row.url,base);
+      detail.append(href?anchor(title,href):el('span',title));
+    }
+  }
+  for(const badge of list(item.trustBadges))card.append(el('small','✓ '+badge));
+  if(item.shareArticle&&(item.link||item.slug)){
+    const url=resource(item.link||item.slug,base);
+    if(url)card.append(button('Bagikan artikel',async e=>{
+      const b=e.currentTarget;
+      try{
+        if(navigator.share)await navigator.share({title:item.title,url});
+        else{await navigator.clipboard.writeText(url);b.textContent='Tautan disalin'}
+      }catch(err){if(err.name!=='AbortError')b.replaceWith(anchor('Buka tautan artikel',url))}
+    }));
+  }
+  if(list(item.studyCosts).length){
+    const box=fold(card,'Simulasi biaya');
+    for(const c of item.studyCosts)box.append(el('small',c.label+' · '+format(amount(c.amount))+(c.monthly?' / bulan':'')));
+    const months=labeled(box,'Jumlah bulan',el('input','',{type:'number',min:1,max:120,value:1}));
+    const result=el('output');box.append(result);
+    months.oninput=()=>result.textContent=months.value&&months.checkValidity()?'Estimasi '+format(tuition(item.studyCosts,months.value)):'Masukkan 1–120 bulan';
+    months.oninput();
+  }
+}
 function extrasFor(card,item,format,base,diagramRenderer){
+  extraCards(card,item,format,base);
   const note=text=>{if(text)card.append(el('small',text))};
   pairs(card,item.metrics);pairs(card,item.comparison);pairs(card,item.attributes);
   for(const t of list(item.timeline))note([t.date,t.title,t.body].filter(Boolean).join(' · '));
@@ -611,6 +682,19 @@ function renderShowcase(panel,col,rows,format,searchable,base,diagramRenderer){
     host.append(card);
     return {card,item,ver:item.version,text:[card.textContent,item.path,...list(item.snippets).map(s=>s.code)].join(' ').toLowerCase()};
   });
+  if(col.id==='guides')for(const {card,item} of cards){
+    if(!item.guideNavigation)continue;
+    const group=cards.filter(c=>c.ver===item.version);
+    const index=group.findIndex(c=>c.item===item);
+    for(const [step,label] of [[-1,'Sebelumnya'],[1,'Berikutnya']]){
+      const next=group[index+step];
+      if(next)card.append(button(label+' · '+next.item.title,()=>{
+        if(filter){filter.value='';filter.dispatchEvent(new Event('input',{bubbles:true}))}
+        for(let n=next.card.parentElement;n&&n!==panel;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true;
+        next.card.tabIndex=-1;next.card.focus();next.card.scrollIntoView({block:'center'});
+      }));
+    }
+  }
   if(col.id==='articles')for(const {card,item} of cards){
     const series=cards.filter(c=>item.series&&c.item.series===item.series);
     const idx=series.findIndex(c=>c.item===item);
@@ -653,6 +737,40 @@ button[type=submit],.primary{background:var(--gitara-accent,#ffda60);color:#1414
 strong,small,output,span{overflow-wrap:anywhere}
 figure{display:flex;overflow:auto;margin:0;gap:.5rem}img{max-width:100%;height:160px;object-fit:contain;border-radius:6px}
 `;
+// URLs are authored translations, not automatic translations. Only touch matching pages.
+export function localeLinks(records,base,current){
+  const seen=new Set(),links=[];
+  for(const entry of list(records)){
+    const lang=String(entry?.lang||'').trim(),url=resource(entry?.url,base);
+    const group=String(entry?.group||'').trim(),key=JSON.stringify([group,lang.toLowerCase()]);
+    if(!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(lang)||!url||seen.has(key))continue;
+    seen.add(key);links.push({...entry,group,lang,url});
+  }
+  const page=new URL(current);page.hash='';
+  const active=links.find(x=>x.url===page.href)||links.find(x=>x.url===page.origin+page.pathname);
+  return active?{links:links.filter(l=>l.group===active.group),active}:null;
+}
+function localize(panel,records,base){
+  const match=localeLinks(records,base,location.href);
+  if(!match)return;
+  const {links,active}=match;
+  const nav=el('nav','',{ariaLabel:'Bahasa'});
+  function tag(selector,name,props){
+    const n=document.head.querySelector(selector)||document.head.appendChild(el(name));
+    for(const [key,value] of Object.entries(props))n.setAttribute(key,value);
+  }
+  document.documentElement.lang=active.lang;
+  if(active.title)document.title=active.title;
+  if(active.description)tag('meta[name="description"]','meta',{name:'description',content:active.description});
+  tag('link[rel="canonical"]','link',{rel:'canonical',href:active.url});
+  for(const [key,content] of Object.entries({title:active.title,description:active.description,image:resource(active.image,base),url:active.url}))
+    if(content)tag('meta[property="og:'+key+'"]','meta',{property:'og:'+key,content});
+  for(const {lang,url} of links){
+    tag('link[rel="alternate"][hreflang="'+lang+'"]','link',{rel:'alternate',hreflang:lang,href:url});
+    if(lang!==active.lang)nav.append(el('a',lang.toUpperCase(),{href:url,hreflang:lang}));
+  }
+  if(nav.childElementCount)panel.append(nav);
+}
 export async function mountGitara(host,{base='./',data,images=true,diagramRenderer}={}){
   if(typeof host==='string')host=document.querySelector(host);
   if(!host)throw Error('Elemen Gitara tidak ditemukan.');
@@ -680,6 +798,7 @@ export async function mountGitara(host,{base='./',data,images=true,diagramRender
   root.replaceChildren(el('style',css),panel);
   const showcase=managed&&meta.showcase?schema.collections.find(c=>collectionKey(c)===meta.showcase):null;
   if(managed&&!settings&&!source&&!showcase){root.replaceChildren();return}
+  if(list(config.pageLocales).length)localize(panel,config.pageLocales,url);
   const channels=list(config.channels).filter(c=>destination(c)).sort((a,b)=>Number(!!b.primary)-Number(!!a.primary));
   const name=c=>[c.icon,c.label||c.type].filter(Boolean).join(' ');
   const social=el('nav');
@@ -699,7 +818,7 @@ export async function mountGitara(host,{base='./',data,images=true,diagramRender
   const enabled=!!config.enabled&&(choices.length>0||hasBranch);
   const cart=el('div'),warning=el('output'),review=el('div');
   const format=n=>money(n,config.currency);
-  if(showcase)renderShowcase(panel,showcase,rows,format,raw.features.search!==false,url,diagramRenderer);
+  if(showcase)renderShowcase(panel,showcase,rows,format,raw.features?.search!==false,url,diagramRenderer);
   if(raw.features?.directory===true){
     const ids={landing:['testimonials','partners'],portfolio:['profile','certificates'],company:['site','locations','team','jobs'],blog:['authors'],docs:['api','changelog','downloads'],education:['teachers']}[meta.preset]||[];
     for(const id of ids){
@@ -770,6 +889,10 @@ export async function mountGitara(host,{base='./',data,images=true,diagramRender
       if(priced)for(const t of list(product.tiers))if(+t.qty>0&&filled(t.unit))card.append(el('small','Mulai '+t.qty+' unit · '+format(t.unit)+'/unit'));
       for(const text of [list(product.combo).join(' + '),list(product.bundle).join(' + '),list(product.outlets).join(' · ')])if(text)card.append(el('small',text));
       pairs(card,product.nutrition);
+      for(const offer of list(product.marketOffers)){
+        const href=resource(offer.url,url);
+        if(href&&offer.name)card.append(anchor(offer.name+(priced&&filled(offer.amount)?' · '+format(offer.amount):''),href));
+      }
       if(product.wishlist)savedToggle(card,'wishlist',product,'Favorit');
       if(product.compare){
         const check=labeled(card,'Bandingkan',el('input','',{type:'checkbox'}));
@@ -878,7 +1001,14 @@ export async function mountGitara(host,{base='./',data,images=true,diagramRender
   }))):null;
   const booking=el('div');booking.hidden=true;form.append(booking);
   const reserve=reservation?['Tanggal','Jam','Jumlah orang'].map((label,i)=>[label,labeled(booking,label,el('input','',{type:['date','time','number'][i],min:i===2?'1':'',disabled:true,required:true}))]):[];
-  const inputs=list(config.fields).map(field=>{
+  const formFields=[...list(config.fields)];
+  const modes=list(config.orderModes).map(x=>String(x).trim()).filter(Boolean);
+  if(modes.length){
+    const old=formFields.findIndex(orderOnly);
+    const method={type:'select',label:'Metode pesanan',required:true,options:modes.join(',')};
+    if(old<0)formFields.push(method);else formFields[old]=method;
+  }
+  const inputs=formFields.map(field=>{
     const input=field.type==='select'?choose([]):field.type==='textarea'?el('textarea'):el('input','',{type:['date','time','number'].includes(field.type)?field.type:'text'});
     if(field.type==='select'){
       input.add(new Option(field.placeholder||'Pilih…',''));
@@ -896,7 +1026,7 @@ export async function mountGitara(host,{base='./',data,images=true,diagramRender
     for(const node of orderControls)node.hidden=active;
     for(const [,input] of reserve)input.disabled=!active;
     inputs.forEach(([,input],i)=>{
-      if(!orderOnly(config.fields[i]))return;
+      if(!orderOnly(formFields[i]))return;
       input.disabled=active;
       input.parentNode.hidden=active;
     });

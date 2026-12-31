@@ -1,6 +1,7 @@
 import {readFile,lstat,writeFile,rename,unlink} from 'node:fs/promises'
 import {resolve} from 'node:path'
-import {integrationVersion,resolveSchema,optionalFlags} from './gitara-forms.js'
+import {createHash} from 'node:crypto'
+import {extendOptional,integrationVersion,resolveSchema,optionalFlags} from './gitara-forms.js'
 import {activePages} from './gitara-pages.js'
 
 export function inspect(schema){
@@ -40,6 +41,7 @@ export async function compatibility(command,target,dry){
   const safe=supported.test(schema.version??'1')&&
     (schema.gitaraIntegration===undefined||supported.test(version))
   if(!safe)throw Error('Versi tidak dikenal. Gunakan CLI yang sesuai sebelum migrasi.')
+  if(command==='upgrade')return upgrade(target,path,raw,schema,dry)
   if(command!=='migrate'){
     if(command==='doctor'){
       console.log('Visual Editor:',schema.studio?.visual===false?'dinonaktifkan':'dikonfirmasi saat halaman terhubung di Studio')
@@ -64,4 +66,56 @@ export async function compatibility(command,target,dry){
     if(await readFile(path,'utf8')!==raw)throw Error('Schema berubah. Batal.')
     await rename(tmp,path)
   }finally{await unlink(tmp).catch(e=>{if(e.code!=='ENOENT')throw e})}
+}
+
+const upstream={
+  'gitara-forms.js':'5340727c3fdbfea54453d555631a0435a9dc8e4c489b62f50ec410a0ffac244f',
+  'preview.js':'524a91b24a57245738bb404050e75e6a7584584e0fbc6e137b4f5cac328fee55'
+}
+async function upgrade(target,path,raw,schema,dry){
+  const plan=[]
+  let compatible=false
+  for(const [file,hash] of Object.entries(upstream)){
+    const dest=resolve(target,file)
+    const stat=await lstat(dest).catch(e=>{if(e.code!=='ENOENT')throw e})
+    if(!stat?.isFile()){console.log('Lewati modul di luar root:',file);continue}
+    const original=await readFile(dest)
+    const latest=await readFile(new URL(file,import.meta.url))
+    if(!original.equals(latest)){
+      if(createHash('sha256').update(original).digest('hex')!==hash){
+        console.log('Pertahankan modul kustom atau versi lain:',file);continue
+      }
+      plan.push({dest,original,latest})
+    }
+    if(file==='gitara-forms.js')compatible=true
+  }
+  // Never enable schema filtering on an unmanaged site.
+  if(compatible&&schema.gitara?.preset&&schema.features){
+    const active=inspect(schema)
+    const added=extendOptional(schema)
+    if(added.length){
+      if(JSON.stringify(inspect(schema))!==JSON.stringify(active))throw Error('Koleksi aktif berubah.')
+      console.log('Fitur baru (nonaktif):',added.join(', '))
+      plan.push({dest:path,original:Buffer.from(raw),latest:Buffer.from(JSON.stringify(schema,null,2)+'\n')})
+    }
+  }
+  if(!plan.length){console.log('Tidak ada perubahan otomatis.');return}
+  for(const item of plan){
+    item.backup=item.dest+'.pre-upgrade.bak'
+    console.log('Perbarui',item.dest,'· cadangan',item.backup)
+    if(await lstat(item.backup).catch(e=>{if(e.code!=='ENOENT')throw e}))throw Error('Cadangan sudah ada: '+item.backup)
+  }
+  if(dry)return
+  for(const {dest,original,backup} of plan){
+    if(!(await readFile(dest)).equals(original))throw Error('File berubah: '+dest)
+    await writeFile(backup,original,{flag:'wx',mode:0o600})
+  }
+  for(const {dest,original,latest} of plan){
+    const temp=dest+'.'+process.pid+'.tmp'
+    await writeFile(temp,latest,{flag:'wx'})
+    try{
+      if(!(await readFile(dest)).equals(original))throw Error('File berubah: '+dest)
+      await rename(temp,dest)
+    }finally{await unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e})}
+  }
 }

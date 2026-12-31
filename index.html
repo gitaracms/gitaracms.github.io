@@ -129,9 +129,9 @@
       event.preventDefault();editSession?.move(key==='y'||event.shiftKey?1:-1);
     }
   });
-  import {expandField,builder,library,relations,validateRecord} from './studio-tools.js?v=work2';
+  import {expandField,builder,library,relations,validateRecord} from './studio-tools.js?v=extras1';
   import {extendedTypes,mountFields,collectFields,mountConditions} from './studio-fields.js?v=work2';
-  import {resolveSchema,withFeatures,optionalFlags} from './gitara-forms.js?v=compat1';
+  import {resolveSchema,withFeatures,optionalFlags} from './gitara-forms.js?v=extras1';
 
   const state = {
     workspaces: [],
@@ -974,7 +974,7 @@
 
   /* ---------- Schema helpers ---------- */
   import {splitMarkdown, joinMarkdown} from './content.js';
-  import {visualEditor, releaseVisual} from './studio-visual.js?v=compat1';
+  import {visualEditor, releaseVisual} from './studio-visual.js?v=extras1';
   function mountEditors(root) {
     if (root.querySelector('textarea[data-format]')) import('./editor.js?v=visual2').then(m=>m.mount(root)).catch(()=>toast('Editor','Gunakan mode sumber untuk saat ini.','warning'));
   }

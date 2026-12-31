@@ -89,7 +89,7 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
   const send=(action,detail={})=>parent.postMessage({gitara:2,action,...detail},origin)
   const all=(selector,root=document)=>Array.from(root.querySelectorAll(selector))
   let models,editing=false,bindings=new Map(),cards=new Map(),started=false
-  let layer,menu,changeTimer,observer
+  let layer,menu,changeTimer,observer,drag
   const style=document.createElement('style')
   style.textContent=`
     *,*::before,*::after { transition:none!important;animation:none!important;scroll-behavior:auto!important }
@@ -227,6 +227,26 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
         if(editing&&!el.hasAttribute('data-gitara-fixed')&&!cards.has(item)){
           const b=control('⋮','Menu '+key+' '+(index+1),button=>popup(button,index,model,item))
           Object.assign(b.style,{position:'absolute',top:'0',left:'0',width:'40px',fontSize:'23px',padding:'0',textAlign:'center'})
+          // Drag the menu handle only, leaving links and editable text intact.
+          b.draggable=true
+          b.style.setProperty("-webkit-user-drag","element")
+          b.title+=' · Seret untuk mengurutkan'
+          b.ondragstart=e=>{
+            drag={index,grid:el}
+            e.dataTransfer.effectAllowed='move'
+            e.dataTransfer.setData('text/plain',String(index))
+          }
+          b.ondragend=()=>{drag=null}
+          const accepts=e=>drag?.grid===el&&drag.index!==index&&e.target.closest('[data-gitara-item]')===item
+          item.addEventListener('dragover',e=>{
+            if(accepts(e)){e.preventDefault();e.dataTransfer.dropEffect='move'}
+          })
+          item.addEventListener('drop',e=>{
+            if(!accepts(e))return
+            e.preventDefault()
+            send('reorder',{collection:key,index:drag.index,to:index})
+            drag=null
+          })
           cards.set(item,b);layer.append(b)
         }
         for(const field of all('[data-gitara]',item))if(field.closest('[data-gitara-item]')===item)bind(field,index,field.dataset.gitara.replace(key+'.',''),model)
@@ -311,7 +331,7 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
   }
   addEventListener('message',async e=>{
     if(e.source!==parent||e.origin!==origin||e.data?.gitara!==2)return
-    if(e.data.action==='hello'){send('ready',{bridgeVersion:2,capabilities:['inline','image','list']});return}
+    if(e.data.action==='hello'){send('ready',{bridgeVersion:2,capabilities:['inline','image','list','reorder']});return}
     if(e.data.action!=='start'||models)return
     models=e.data.models||[e.data]
     editing=e.data.mode==='edit'
@@ -345,5 +365,5 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
     observer.observe(document.body,{subtree:true,childList:true})
     setTimeout(scan,800)
   })
-  send('ready',{bridgeVersion:2,capabilities:['inline','image','list']})
+  send('ready',{bridgeVersion:2,capabilities:['inline','image','list','reorder']})
 }

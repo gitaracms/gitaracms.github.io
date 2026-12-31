@@ -10,7 +10,7 @@ async function main() {
     allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},site:{type:'string'},title:{type:'string'},images:{type:'boolean'},preset:{type:'string'},collections:{type:'string'},'dry-run':{type:'boolean'}}
   });
   if(values.version){console.log(JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8')).version);return}
-  if(!values.help&&['doctor','validate','migrate'].includes(command)&&!extra.length){
+  if(!values.help&&['doctor','validate','migrate','upgrade'].includes(command)&&!extra.length){
     const {compatibility}=await import('./compat.mjs');
     return compatibility(command,target,values['dry-run']);
   }
@@ -18,6 +18,7 @@ async function main() {
     console.log('gitara init [folder] --preset <id> [--collections "Agenda,Galeri"] [--dry-run]');
     console.log('gitara rss [folder] --site https://example.org/ [--title Blog] [--dry-run]');
     console.log('gitara sync [folder] [--images] [--dry-run]');
+    console.log('gitara upgrade [folder] [--dry-run]');
     console.log('gitara doctor [folder] | gitara validate [folder] | gitara migrate [folder] [--dry-run]');
     for (const p of starters) console.log(p.id,p.label);
     return;

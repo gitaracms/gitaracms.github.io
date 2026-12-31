@@ -16,7 +16,7 @@ export function websiteURL(ws,route=''){
 export function bridgeInfo(packet){
   if(packet.bridgeVersion===undefined)return 'Visual kompatibel'
   if(packet.bridgeVersion!==2)return null
-  const supported={inline:'teks',image:'gambar',list:'daftar'}
+  const supported={inline:'teks',image:'gambar',list:'daftar',reorder:'seret-lepas'}
   const caps=Array.isArray(packet.capabilities)?packet.capabilities:[]
   return ['Visual v2',...Object.keys(supported).filter(k=>caps.includes(k)).map(k=>supported[k])].join(' · ')
 }
@@ -129,9 +129,9 @@ export function visualEditor(state,api){
     }else if(list&&action==='delete'){
       if(!confirm('Hapus item ini dari draf?'))return
       rows.splice(index,1)
-    }else if(list&&['up','down'].includes(action)){
-      const at=index+(action==='up'?-1:1)
-      if(at<0||at>=rows.length)return
+    }else if(list&&['up','down','reorder'].includes(action)){
+      const at=action==='reorder'?data.to:index+(action==='up'?-1:1)
+      if(!Number.isInteger(at)||at===index||at<0||at>=rows.length)return
       rows.splice(at,0,rows.splice(index,1)[0])
     }else return
     past.push(before);if(past.length>60)past.shift()

@@ -752,3 +752,38 @@ Tetapkan entri "projects.demoLink" dalam features ke false terlebih dahulu. Akti
 Studio mendeteksi dukungan Visual Editor saat membuka halaman tepercaya. Bridge lama yang merespons protokol 2 tanpa metadata masih diterima. Jika protokol berbeda atau halaman tidak merespons, kembali ke Form. Untuk situs khusus formulir, set studio.visual ke false di schema. Kemampuan bridge tidak menjamin setiap elemen halaman sudah diberi penanda.
 
 Jalankan `node --test *.test.js` sebelum rilis. Perubahan yang menghapus dukungan schema lama memerlukan migrasi eksplisit dan dokumentasi terpisah.
+
+## Ekstensi opsional untuk sembilan preset
+
+Pada situs baru, buka **Struktur konten → Fitur website** di Studio. Centang fitur yang diperlukan, simpan struktur dan isi kontennya. Semua ekstensi di bawah ini nonaktif sampai dipilih. Gunakan mountGitara terbaru untuk menampilkan widget. Situs dengan renderer sendiri perlu membaca visibleData dan menyediakan komponen terkait.
+
+| Preset | Sakelar | Penggunaan |
+| --- | --- | --- |
+| Portfolio | opt.projects.projectTeam | Tambah kontributor, peran, dan link profil per proyek |
+| Landing | opt.pricing.trustBadges | Tampilkan jaminan per paket sebagai daftar tag |
+| Company | opt.services.serviceOffices | Cantumkan alamat dan tautan peta untuk tiap cabang penyedia layanan |
+| Blog | opt.articles.shareArticle | Bagikan artikel dengan link atau slug, atau salin URL |
+| Catalog | opt.products.marketOffers | Bandingkan harga dan tautan antar marketplace pada kartu produk |
+| Restaurant | opt.gitara.orderModes | Pilih metode pesanan lewat tag. Mengganti pilihan default pada formulir aktif dan tidak muncul saat reservasi |
+| Docs | opt.guides.guideNavigation | Buka panduan sebelumnya atau berikutnya dalam versi yang sama sesuai urutan data |
+| Education | opt.programs.studyCosts | Simulasikan biaya satu kali dan bulanan selama 1–120 bulan |
+| Custom | opt.halaman.resourceList | Daftar unduhan dengan ukuran dan link. Ganti halaman dengan ID koleksi utama |
+
+### Metadata dan bahasa
+
+Aktifkan **SEO dan pilihan bahasa** (opt.gitara.pageLocales). Tambahkan satu baris untuk setiap bahasa. Gunakan grup halaman yang sama untuk URL terjemahan, misalnya home untuk / dan /en/, dan about untuk /tentang/ dan /en/about/. Isi kode bahasa, URL lengkap, judul, deskripsi dan URL gambar. Saat URL cocok, widget memasang pemilih bahasa, lang, canonical, hreflang dan Open Graph. Terjemahan disediakan pemilik. Untuk crawler tanpa JavaScript, sertakan metadata dalam HTML ketika build. Metadata runtime tidak mengubah HTML statis.
+
+### Studio dan upgrade
+
+- Di Visual Editor desktop, seret tombol ⋮ ke kartu lain dalam daftar yang sama. Pada layar sentuh atau integrasi lama gunakan Naik dan Turun. Perubahan tersimpan setelah klik Simpan.
+- Di Pustaka media, pilih maksimal 10 file, masing-masing maksimal 20 MB. Unggah langsung membuat satu commit per file. Opsi WebP untuk foto statis JPG dan PNG membatasi sisi terpanjang ke 1920 px dan memakai hasil hanya bila lebih kecil. Hindari opsi ini untuk PNG animasi.
+- Di Struktur konten, pilih + Koleksi, isi ID baru, pilih bentuk dan template, lalu Tambah koleksi. Template menyalin deklarasi field, termasuk aturan fitur. Data tidak ikut tersalin. Kolom repeater dapat berisi repeater lagi.
+
+Jalankan dari checkout framework terbaru, dengan folder situs terpisah sebagai target.
+
+```sh
+node gitara.mjs upgrade ../website --dry-run
+node gitara.mjs upgrade ../website
+```
+
+Upgrade hanya mengganti salinan root gitara-forms.js dan preview.js yang identik dengan versi 75e4b1f. Modul kustom, berkas di luar root, dan versi lama yang tidak dikenal dilewati. Deklarasi baru ditambahkan dalam keadaan mati ke schema preset terkelola jika modul forms kompatibel. Tidak ada penyalinan konten atau pengaktifan fitur secara otomatis. Pindahkan cadangan .pre-upgrade.bak ke luar folder publik sebelum commit atau deploy. Jika proses berhenti di tengah, periksa file dan pulihkan cadangan sebelum mencoba lagi. Review diff dan uji halaman sebelum publikasi.

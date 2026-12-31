@@ -131,7 +131,7 @@
   });
   import {expandField,builder,library,relations,validateRecord} from './studio-tools.js?v=work2';
   import {extendedTypes,mountFields,collectFields,mountConditions} from './studio-fields.js?v=work2';
-  import {resolveSchema,withFeatures} from './gitara-forms.js?v=work2';
+  import {resolveSchema,withFeatures,optionalFlags} from './gitara-forms.js?v=compat1';
 
   const state = {
     workspaces: [],
@@ -974,7 +974,7 @@
 
   /* ---------- Schema helpers ---------- */
   import {splitMarkdown, joinMarkdown} from './content.js';
-  import {visualEditor, releaseVisual} from './studio-visual.js?v=page3';
+  import {visualEditor, releaseVisual} from './studio-visual.js?v=compat1';
   function mountEditors(root) {
     if (root.querySelector('textarea[data-format]')) import('./editor.js?v=visual2').then(m=>m.mount(root)).catch(()=>toast('Editor','Gunakan mode sumber untuk saat ini.','warning'));
   }
@@ -2268,7 +2268,11 @@
     if(!force&&key==='__structure__'){
       if(state.dirty)return toast('Simpan konten dulu','Struktur akan memuat ulang website.','warning');
       const cms=state.cms,workspace=state.activeId;
-      return builder(state.rawSchema,FIELD_TYPES,async draft=>{
+      const optional=optionalFlags(state.rawSchema);
+      const editable=Object.keys(optional).length
+        ? {...state.rawSchema,features:{...optional,...state.rawSchema.features}}
+        : state.rawSchema;
+      return builder(editable,FIELD_TYPES,async draft=>{
         if(!normalizeSchema(draft).collections.length)throw Error('Sisakan minimal satu koleksi aktif.');
         const existing=new Set(state.rawSchema.collections.map(c=>c.file));
         for(const c of draft.collections)if(!existing.has(c.file)){

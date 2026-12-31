@@ -13,7 +13,15 @@ export function websiteURL(ws,route=''){
   if(target.protocol!=='https:'||target.origin!==url.origin||target.username||target.password)return null
   return target
 }
+export function bridgeInfo(packet){
+  if(packet.bridgeVersion===undefined)return 'Visual kompatibel'
+  if(packet.bridgeVersion!==2)return null
+  const supported={inline:'teks',image:'gambar',list:'daftar'}
+  const caps=Array.isArray(packet.capabilities)?packet.capabilities:[]
+  return ['Visual v2',...Object.keys(supported).filter(k=>caps.includes(k)).map(k=>supported[k])].join(' · ')
+}
 export function visualEditor(state,api){
+  if(state.rawSchema?.studio?.visual===false)return
   const col=state.collection,ws=state.activeWorkspace,list=col.type==='list'
   let url
   try{url=websiteURL(ws,col.route)}catch{return}
@@ -27,6 +35,9 @@ export function visualEditor(state,api){
   root.prepend(bar)
   const visual=button('Visual Editor',()=>open('edit'))
   bar.append(visual,button('Preview',()=>open('preview')),el('small','Form Editor aktif'))
+  const info=el('small','Integrasi '+(state.rawSchema?.gitaraIntegration?.version??'lama'))
+  bar.append(info)
+  const label=info.textContent
   let dialog,frame,status,mode,sent=false,timer,save,listener,ready=false
   const past=[],future=[]
   let page,loading,scroll=0,focusItem,width='100%'
@@ -145,7 +156,7 @@ export function visualEditor(state,api){
       if(!confirm('Muat '+url.origin+' dan kirim draf seluruh koleksi untuk diedit dalam satu halaman? Lanjutkan hanya untuk website yang kamu percayai. Token tetap di Studio.'))return
       allowed.add(scope)
     }
-    destroy();mode=next;sent=false;ready=false
+    info.textContent=label;destroy();mode=next;sent=false;ready=false
     pref(mode)
     dialog=el('dialog','','position:fixed;inset:0;margin:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;background:#101114;color:#eee')
     dialog.id='visual-studio'
@@ -205,6 +216,11 @@ export function visualEditor(state,api){
       const {action,key,index,value,count}=e.data
       if(sent&&action==='navigate'&&typeof e.data.href==='string'){navigate(e.data.href);return}
       if(action==='ready'&&!sent){
+        const bridge=bridgeInfo(e.data)
+        if(!bridge){
+          clearTimeout(timer);note('Versi Visual Editor belum didukung. Kembali ke Form.');return
+        }
+        info.textContent=label+' · '+bridge
         sent=true
         const dest=frame
         try{
@@ -220,7 +236,7 @@ export function visualEditor(state,api){
       if(action==='scroll'&&Number.isFinite(value)){scroll=value;return}
       if(action==='count'&&sent){
         ready=true;clearTimeout(timer)
-        note(count?count+' bidang · '+(state.dirty?'Draf belum disimpan':'Klik teks untuk mengedit'):'Tidak ada penanda Gitara di halaman ini.')
+        note(count?info.textContent+' · '+count+' bidang · '+(state.dirty?'Draf belum disimpan':'Klik teks untuk mengedit'):'Tidak ada penanda Gitara di halaman ini.')
         return
       }
       if(!ready||!page||mode!=='edit')return
@@ -230,7 +246,7 @@ export function visualEditor(state,api){
     frame.onload=()=>{
       clearTimeout(timer)
       send({action:'hello'})
-      timer=setTimeout(()=>{if(!ready)note('Bridge belum terhubung. Periksa URL website atau kembali ke Form.')},5500)
+      timer=setTimeout(()=>{if(!ready){info.textContent=label+' · Visual belum terhubung';note('Bridge belum terhubung. Periksa URL website atau kembali ke Form.')}},5500)
     }
     note('Memuat '+url.host+'…')
     const target=new URL(url);target.searchParams.set('gitara-mode',mode);frame.src=target.href;view.append(frame);layout.append(top,status,view);dialog.append(layout)

@@ -4,6 +4,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {parseFragment} from 'parse5';
 import {imageKey,conditionKeys} from './gitara-pages.js';
 
+import {integrationVersion} from './gitara-forms.js';
 const skip=new Set(['.git','node_modules','vendor','dist','build','coverage','target','storage','data','public/assets']);
 const valid=k=>/^[a-zA-Z_][\w-]*$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
 const label=k=>k.replace(/[-_]/g,' ').replace(/\b\w/g,v=>v.toUpperCase());
@@ -164,6 +165,7 @@ export async function sync(root,{images=false,'dry-run':dry=false}={}){
   if(!pages.size&&!schema.collections.some(c=>c.generatedBy==='gitara-sync'))throw Error('Tidak ada konten. Tandai data-gitara atau gunakan --images.');
   const json=v=>JSON.stringify(v,null,2)+'\n';
   const before=JSON.stringify(schema);
+  if(original==null)schema.gitaraIntegration={version:integrationVersion};
   for(const {col,data} of [...pages.values()].sort((a,b)=>a.col.route.localeCompare(b.col.route))){
     const conflicts=schema.collections.filter(c=>c.id===col.id||c.key===col.id||c.route===col.route||c.file===col.file);
     if(conflicts.length>1)throw Error('Konflik koleksi '+col.route);

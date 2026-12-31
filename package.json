@@ -21,6 +21,7 @@
   },
   "files": [
     "gitara.mjs",
+    "compat.mjs",
     "gitara-forms.js",
     "gitara-display.js",
     "DISPLAY-LICENSES.txt",

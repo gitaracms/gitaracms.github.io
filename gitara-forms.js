@@ -7,9 +7,23 @@ const collectionKey=c=>c.id??c.key;
 const priceKeys=['branchPrices','shipping','serviceRate','taxRate','estimateUnit','discountStart','discountEnd','tiers','price','salePrice','annual','bulkPrice','bulkMin','currency'];
 const formKeys=['shipping','serviceRate','taxRate','tableNumber','enabled','button','fields','template','branches','cart','minimum','reservation'];
 // Populate a new site's manifest without modifying a shared preset.
+export const integrationVersion='1.0.0';
+// Explicit opt-ins only. Legacy feature keys retain their default-on semantics.
+export function optionalFlags(schema){
+  const defaults=Object.create(null);
+  function visit(nodes){
+    for(const n of list(nodes)){
+      if(typeof n?.optIn==='string'&&n.optIn.trim())defaults[n.optIn]=false;
+      if(n?.fields)visit(n.fields);
+    }
+  }
+  visit(schema?.collections);
+  return defaults;
+}
 export function withFeatures(preset){
   const copy=structuredClone(preset);
   const {schema}=copy;
+  schema.gitaraIntegration??={version:integrationVersion};
   const flags=Object.fromEntries(schema.collections.map(c=>[collectionKey(c),true]));
   const keys=new Set(schema.collections.flatMap(c=>list(c.fields).map(fieldKey)));
   for(const key of ['price','stock','variants','cart','reservation','extras','resume','quota','weight'])
@@ -105,13 +119,14 @@ export function withFeatures(preset){
   return copy;
 }
 export function resolveSchema(schema){
-  const flags=schema?.features;
-  if(flags===undefined)return schema;
+  const defaults=optionalFlags(schema);
+  if(schema?.features===undefined&&!Object.keys(defaults).length)return schema;
+  const flags=schema.features===undefined?{}:schema.features;
   if(!flags||typeof flags!=='object'||Array.isArray(flags)||Object.values(flags).some(v=>typeof v!=='boolean'))
     throw Error('features harus berupa objek dengan nilai true atau false.');
   const active=(...keys)=>keys.every(k=>flags[k]!==false);
   const meta=schema.gitara;
-  const visible=(node,key,path)=>active(key,path)&&(!node.feature||active(node.feature));
+  const visible=(node,key,path)=>active(key,path)&&(!node.optIn||flags[node.optIn]===true)&&(!node.feature||active(node.feature));
   const fieldsFor=(fields,parent)=>list(fields).flatMap(f=>{
     if(!f)return [];
     const key=fieldKey(f),path=parent+'.'+key;
@@ -182,7 +197,7 @@ export function resolveSchema(schema){
 
 // Pass the original schema. Retain the original records separately for editing.
 export function visibleData(schema,id,data){
-  if(schema?.features===undefined)return data;
+  if(schema?.features===undefined&&!Object.keys(optionalFlags(schema)).length)return data;
   const col=resolveSchema(schema).collections.find(c=>collectionKey(c)===id);
   if(!col)return undefined;
   if(/\.md$/i.test(col.file))return data;
@@ -651,7 +666,7 @@ export async function mountGitara(host,{base='./',data,images=true,diagramRender
   const schema=resolveSchema(raw);
   const meta=schema.gitara;
   if(!meta)throw Error('Schema belum mengaktifkan Gitara Forms.');
-  const managed=raw.features!==undefined;
+  const managed=raw.features!==undefined||Object.keys(optionalFlags(raw)).length>0;
   const settings=list(schema.collections).find(c=>collectionKey(c)==='gitara');
   const config=managed&&!settings?{}:visibleData(raw,'gitara',data?.config??await read(managed?settings.file:meta.config));
   const source=list(schema.collections).find(c=>collectionKey(c)===meta.source);

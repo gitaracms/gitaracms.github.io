@@ -722,3 +722,33 @@ Gunakan `preview.js` terbaru dari Gitara. Jalankan modul sekali pada tiap halama
 Sesuaikan nama koleksi dan bidang dengan skema. Pasang penanda item di dalam perulangan dengan slug atau ID unik. Nilai kosong memakai urutan data jika daftar tampil lengkap tanpa filter. Untuk merender ulang daftar saat menambah atau menghapus, panggil `enableGitaraVisual('https://gitaracms.github.io', {render({key,rows}) { if (key === 'projects') renderProjects(rows) }})` dengan fungsi render milik situs. Gunakan textContent untuk teks draf. Studio mengirim bidang yang didukung dari seluruh koleksi aktif. Gunakan atribut `data-gitara-fixed` pada wadah daftar yang hanya mendukung pengeditan isi. Perbarui salinan `preview.js` di situs lama untuk mengaktifkan editor satu halaman.
 
 Situs harus mengizinkan penyematan dari Studio dan menggunakan origin HTTPS berbeda. Tandai elemen yang menunggu animasi dengan `data-gitara-reveal` dan layar pemuatan dengan `data-gitara-preloader`. Untuk animasi JavaScript khusus, periksa mode `gitara-mode=edit` di iframe dan tampilkan keadaan akhir. Form Editor tetap tersedia untuk situs lama dan bidang tanpa penanda.
+
+## Kompatibilitas dan migrasi opsional
+
+Website lama tidak perlu menjalankan migrasi untuk tetap memakai Form Editor. Studio membaca koleksi yang sudah ada tanpa menyalin preset terbaru ke situs lama. Versi schema, versi integrasi dan protokol Visual Editor terpisah. Situs baru dari init dan sync pertama mendapat gitaraIntegration.version 1.0.0. Metadata ini mencatat format integrasi, bukan bukti bahwa modul tertentu terpasang.
+
+Dari folder framework, gunakan Node 20+ dan ganti ../website dengan folder situs.
+
+```sh
+node gitara.mjs --version
+node gitara.mjs validate ../website
+node gitara.mjs doctor ../website
+node gitara.mjs migrate ../website --dry-run
+node gitara.mjs migrate ../website
+```
+
+Validate memeriksa struktur dasar schema, ID, field duplikat dan koleksi aktif. Doctor juga memeriksa keberadaan modul di root. Untuk bundler, periksa import di aplikasi. Migrasi hanya menambahkan metadata ke data/schema.json jika belum ada, membuat salinan data/schema.json.pre-gitara.bak dan menolak menimpa cadangan. Simpan cadangan di luar folder publik sebelum deploy. Migrasi tidak memasang modul, mengganti desain atau mengubah konten. Jalankan ulang tanpa perubahan untuk mengecek idempotensi.
+
+### Fitur baru yang perlu diaktifkan
+
+Untuk integrasi memakai gitara-forms.js terbaru, tambahkan optIn pada koleksi, field atau anak repeater. Contoh field pada projects berikut memakai nama sakelar unik.
+
+```json
+{"key":"demoUrl","label":"Demo","type":"url","optIn":"projects.demoLink"}
+```
+
+Tetapkan entri "projects.demoLink" dalam features ke false terlebih dahulu. Aktifkan lewat Struktur konten → Fitur website atau ubah nilainya ke true. Tanpa izin eksplisit, Studio dan renderer yang memakai resolveSchema serta visibleData terbaru menyembunyikannya. Aturan feature lama tetap berlaku. Jangan gunakan filter tampilan untuk menyimpan data privat. Frontend kustom perlu menggunakan hasil filter untuk merender komponen. Untuk helper lama, perbarui modul sebelum memakai optIn.
+
+Studio mendeteksi dukungan Visual Editor saat membuka halaman tepercaya. Bridge lama yang merespons protokol 2 tanpa metadata masih diterima. Jika protokol berbeda atau halaman tidak merespons, kembali ke Form. Untuk situs khusus formulir, set studio.visual ke false di schema. Kemampuan bridge tidak menjamin setiap elemen halaman sudah diberi penanda.
+
+Jalankan `node --test *.test.js` sebelum rilis. Perubahan yang menghapus dukungan schema lama memerlukan migrasi eksplisit dan dokumentasi terpisah.

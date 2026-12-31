@@ -311,7 +311,7 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
   }
   addEventListener('message',async e=>{
     if(e.source!==parent||e.origin!==origin||e.data?.gitara!==2)return
-    if(e.data.action==='hello'){send('ready');return}
+    if(e.data.action==='hello'){send('ready',{bridgeVersion:2,capabilities:['inline','image','list']});return}
     if(e.data.action!=='start'||models)return
     models=e.data.models||[e.data]
     editing=e.data.mode==='edit'
@@ -345,5 +345,5 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
     observer.observe(document.body,{subtree:true,childList:true})
     setTimeout(scan,800)
   })
-  send('ready')
+  send('ready',{bridgeVersion:2,capabilities:['inline','image','list']})
 }

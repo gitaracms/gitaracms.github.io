@@ -2,10 +2,15 @@ import {readFile,lstat,writeFile,rename,unlink} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {createHash} from 'node:crypto'
 import {extendOptional,integrationVersion,resolveSchema,optionalFlags} from './gitara-forms.js'
+import {defaultLayout,validateLayout} from './preview.js'
 import {activePages} from './gitara-pages.js'
 
 export function inspect(schema){
   if(!Array.isArray(schema?.collections))throw Error('collections harus berupa daftar.')
+  if(schema.layout?.enabled===true){
+    defaultLayout(schema.layout)
+    if(schema.collections.some(c=>c.file?.replace(/^\.\//,'')==='data/layout.json'))throw Error('data/layout.json dicadangkan untuk Layout.')
+  }
   const ids=new Set()
   function unique(nodes,parent){
     const keys=new Set()
@@ -32,6 +37,15 @@ export async function compatibility(command,target,dry){
   if(!(await lstat(dir)).isDirectory()||!(await lstat(path)).isFile())throw Error('Gunakan data/schema.json asli.')
   const raw=await readFile(path,'utf8'),schema=JSON.parse(raw)
   const active=inspect(schema)
+  if(schema.layout?.enabled===true){
+    const file=resolve(dir,'layout.json')
+    const stat=await lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
+    if(stat){
+      if(!stat.isFile())throw Error('Gunakan data/layout.json asli.')
+      validateLayout(schema.layout,JSON.parse(await readFile(file,'utf8')))
+    }
+    console.log('Layout:',schema.layout.sections.length,'section ·',stat?'susunan valid':'susunan bawaan')
+  }
   const version=schema.gitaraIntegration?.version
   const supported=/^1(?:\.\d+){0,2}$/
   console.log('Schema',schema.version??'lama','· Integrasi',version??'lama (tanpa versi)')
@@ -70,7 +84,7 @@ export async function compatibility(command,target,dry){
 
 const upstream={
   'gitara-forms.js':'5340727c3fdbfea54453d555631a0435a9dc8e4c489b62f50ec410a0ffac244f',
-  'preview.js':'524a91b24a57245738bb404050e75e6a7584584e0fbc6e137b4f5cac328fee55'
+  'preview.js':['e192038c11970af53fce07ecc027f3167223b5ce2a632871cca4d449f91e6ab4','524a91b24a57245738bb404050e75e6a7584584e0fbc6e137b4f5cac328fee55']
 }
 async function upgrade(target,path,raw,schema,dry){
   const plan=[]
@@ -82,7 +96,7 @@ async function upgrade(target,path,raw,schema,dry){
     const original=await readFile(dest)
     const latest=await readFile(new URL(file,import.meta.url))
     if(!original.equals(latest)){
-      if(createHash('sha256').update(original).digest('hex')!==hash){
+      if(![hash].flat().includes(createHash('sha256').update(original).digest('hex'))){
         console.log('Pertahankan modul kustom atau versi lain:',file);continue
       }
       plan.push({dest,original,latest})

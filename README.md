@@ -693,6 +693,88 @@ Untuk situs lama, perbarui salinan `gitara-forms.js` dan gunakan `mountGitara`. 
 
 Untuk katalog gunakan `features.perKg` bernilai `true`. Untuk restoran tambahkan field `allergens` bertipe `tags` pada menu. Field lain yang baru adalah `projects.role` dan `services.turnaround` bertipe `text`, `programs.startDate` bertipe `date`, serta `actionUrl` bertipe `url` untuk koleksi Custom. Semua data ini bersifat publik.
 
+## Layout Editor
+
+Layout bersifat opsional. Situs lama tetap memakai editor konten. Versi ini mengelola satu susunan halaman per repo. Gunakan ID stabil untuk section dan blok yang selalu tersedia. Untuk koleksi yang sering bertambah atau berkurang, gunakan pengurutan daftar di Visual Editor.
+
+### 1. Daftarkan izin
+
+Tambahkan properti `layout` di tingkat teratas `data/schema.json`, sejajar dengan `collections`. Contoh ini mempertahankan Hero di awal. Dua section berikutnya bisa bertukar posisi. Kartu Demo boleh berpindah ke Galeri dan kembali ke asalnya.
+
+```json
+{
+  "layout": {
+    "enabled": true,
+    "route": "./",
+    "sections": [
+      {"id": "hero", "label": "Hero", "locked": true},
+      {"id": "projects", "label": "Proyek", "movable": true, "zone": "main",
+       "sortable": true, "group": "cards",
+       "items": [{"id": "demo", "label": "Demo", "targets": ["gallery"], "animation": "inherit"}]},
+      {"id": "gallery", "label": "Galeri", "movable": true, "zone": "main",
+       "sortable": true, "group": "cards", "items": []}
+    ]
+  }
+}
+```
+
+Section hanya boleh berpindah ke posisi dalam zona yang sama. Blok lintas section memerlukan dua wadah `sortable`, grup yang sama, izin `targets` dan mode animasi. Gunakan `locked: true` untuk mengunci indeks. ID blok harus unik di seluruh halaman. Studio menyimpan urutan dalam `data/layout.json`. Jangan daftarkan file itu sebagai koleksi.
+
+### 2. Hubungkan halaman
+
+```html
+<main data-gitara-layout>
+  <section data-gitara-section="hero"><h1>Halo</h1></section>
+  <section data-gitara-section="projects">
+    <h2>Proyek</h2>
+    <div data-gitara-zone><article data-gitara-block="demo">Demo</article></div>
+  </section>
+  <section data-gitara-section="gallery">
+    <h2>Galeri</h2>
+    <div data-gitara-zone></div>
+  </section>
+</main>
+<script type="module">
+  import { mountGitaraLayout, enableGitaraVisual } from './preview.js'
+  const root = document.querySelector('[data-gitara-layout]')
+  const schema = await fetch('./data/schema.json').then(r => r.json())
+  await mountGitaraLayout(root, schema.layout)
+  enableGitaraVisual()
+</script>
+```
+
+Pasang bridge sekali. Sesuaikan path untuk subhalaman. Pastikan semua anak langsung wadah utama terdaftar sebagai section, dan semua anak langsung zona terdaftar sebagai blok. Simpan navigasi dan elemen tetap lain di luar wadah. Jalankan inisialisasi animasi setelah susunan diterapkan. Dengarkan event `gitara:layout` pada root untuk menghitung ulang nomor, posisi scroll dan navigasi.
+
+Gitara memindahkan node utuh. Untuk blok, gunakan atribut `data-gitara-animation-owner` di CSS atau JavaScript. Nilainya mengikuti ID tujuan untuk `inherit` dan ID asal untuk `preserve`. Animasi berbasis indeks, selector parent, GSAP, dan efek scroll khusus tetap perlu ditangani oleh frontend. Lewati inisialisasi efek JavaScript ketika iframe memakai `gitara-mode=layout` atau `edit`.
+
+### 3. React atau Next.js
+
+Render komponen dari registry lokal berdasarkan hasil `resolveLayout(schema.layout, saved)`. Baca saved dari JSON saat build atau saat halaman dimuat. Gunakan ID sebagai key. Untuk Studio, pasang adapter pada komponen klien. Hindari memindahkan DOM milik React secara langsung.
+
+```jsx
+const [order, setOrder] = useState(() => resolveLayout(schema.layout, saved))
+useEffect(() => {
+  enableGitaraVisual('https://gitaracms.github.io', {
+    layout(next) { setOrder(next) }
+  })
+}, [])
+return order.sections.map(id => {
+  const Section = registry[id]
+  return <Section key={id}>{order.items[id].map(key => {
+    const Block = blocks[key]
+    return <Block key={key} section={id} />
+  })}</Section>
+})
+```
+
+Setiap Section harus merender children di zona yang sesuai. Adapter bertanggung jawab atas animasi dan validasi komponen frontend. Pada situs statis, pastikan build menyertakan susunan terbaru.
+
+### 4. Uji dan simpan
+
+Jalankan `gitara validate .` dan `gitara doctor .`. Di Studio, buka **Visual Editor → Layout**, lalu seret pegangan, gunakan panah, atau pilih **Pindah ke…**. Gunakan ↶ dan ↷ untuk membatalkan atau mengulangi perubahan. **Pulihkan susunan awal** mengikuti urutan dalam skema. Cek **Preview animasi** pada lebar HP, tablet, dan desktop sebelum menekan **Simpan**.
+
+Jika file susunan belum tersedia, halaman memakai urutan bawaan. Untuk susunan tidak valid, helper publik kembali ke urutan skema dan Studio menolak mengedit susunan tersebut. Perbarui ID di skema dan file susunan bersama ketika mengubah registry.
+
 ## Visual Editor
 
 Buka **Visual Editor** dari koleksi mana pun. Izinkan pengiriman draf seluruh koleksi hanya ke situs yang kamu percaya. Di satu halaman kamu bisa mengubah beberapa bagian tanpa pindah koleksi. Klik teks atau paragraf untuk mengetik. Pilih teks rich text untuk menebalkan, memiringkan atau mencoret. Markdown bisa diedit langsung sebagai teks sumber. Klik gambar terhubung untuk memilih berkas dari perangkat.

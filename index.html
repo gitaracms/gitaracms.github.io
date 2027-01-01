@@ -981,7 +981,7 @@
 
   /* ---------- Schema helpers ---------- */
   import {splitMarkdown, joinMarkdown} from './content.js';
-  import {visualEditor, releaseVisual} from './studio-visual.js?v=nested6';
+  import {visualEditor, releaseVisual} from './studio-visual.js?v=layout1';
   function mountEditors(root) {
     if (root.querySelector('textarea[data-format]')) import('./editor.js?v=visual2').then(m=>m.mount(root)).catch(()=>toast('Editor','Gunakan mode sumber untuk saat ini.','warning'));
   }
@@ -1651,6 +1651,8 @@
     return files
   }
   function pageFile(col,rows){
+    if(typeof col.key==='symbol'&&col.checkedOrder!==JSON.stringify(rows[0]))
+      throw Error('Periksa susunan di Layout sebelum menyimpan.');
     for(const [i,row] of rows.entries()){
       const issue=validateRecord(col.fields,row)||projectIssue(col,row,i,rows)
       if(issue)throw Error(col.label+' #'+(i+1)+' · '+issue)

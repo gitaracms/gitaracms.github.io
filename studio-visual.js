@@ -1,3 +1,112 @@
+import {defaultLayout,validateLayout,moveLayout} from './preview.js?v=layout1'
+const LAYOUT=Symbol('layout')
+const layoutFile='data/layout.json'
+function layoutPanel(config,current,update,notify){
+  const panel=el('aside','','background:#191b20;color:#f6f6f7;overflow:auto;overscroll-behavior:contain;padding:12px;min-height:0;flex:0 0 min(310px,31vw);box-sizing:border-box')
+  panel.className='gitara-order'
+  panel.ariaLabel='Susunan halaman'
+  panel.append(el('style',`
+    .gitara-order button{color:inherit;background:transparent;border:1px solid #494c55;border-radius:7px;min-width:34px;min-height:36px;cursor:pointer}
+    .gitara-order button:disabled{opacity:.25;cursor:default}
+    .gitara-order [data-drop]{outline:2px solid #fcd34d}
+    .gitara-order [data-drop=no]{outline-color:#fb7185}
+    .gitara-order button:focus-visible{outline:2px solid #fcd34d}
+    @media(max-width:760px){.gitara-stage{flex-direction:column}.gitara-stage .gitara-order{flex-basis:35%;width:100%}.gitara-order button{min-height:40px;min-width:40px}}
+  `),el('strong','Urutan halaman'),el('p','Seret pegangan atau gunakan panah. Posisi terkunci tetap di tempatnya.','font-size:12px;line-height:1.5;color:#bec4d0;margin:5px 0 12px'))
+  const defs=new Map(config.sections.map(s=>[s.id,s]))
+  const items=new Map(config.sections.flatMap(s=>(s.items??[]).map(x=>[x.id,x])))
+  let drag,highlight
+  const result=(from,to)=>{
+    try{return moveLayout(config,current,from,to)}catch{return null}
+  }
+  function clear(){
+    if(highlight)delete highlight.dataset.drop
+    highlight=null
+  }
+  function drop(to){
+    const next=drag&&to&&result(drag,to)
+    clear();drag=null
+    if(!next){notify('Posisi terkunci atau grup tidak kompatibel.');return}
+    if(JSON.stringify(next)!==JSON.stringify(current))update(next,panel.scrollTop)
+  }
+  function target(node,pos){
+    node.destination=pos
+    node.dataset.destination=''
+    node.ondragover=e=>{
+      if(!drag)return
+      e.preventDefault();clear();highlight=node
+      node.dataset.drop=result(drag,pos)?'yes':'no'
+    }
+    node.ondrop=e=>{e.preventDefault();drop(pos)}
+  }
+  function row(zone,index,id){
+    const section=zone===null
+    const def=(section?defs:items).get(id)
+    const fixed=def.locked||(section?def.movable!==true:defs.get(zone).sortable!==true)
+    const pos={zone,index}
+    const line=el('div','','display:flex;align-items:center;gap:5px;margin:5px 0;padding:6px;border-radius:9px;background:'+(section?'#2c3039':'#21242c;margin-left:14px'))
+    const name=String(def.label||id)
+    target(line,pos)
+    const handle=el('button',fixed?'🔒':'⠿','font-size:18px;touch-action:none;cursor:'+(fixed?'default':'grab'))
+    handle.type='button';handle.disabled=!!fixed;handle.draggable=!fixed
+    handle.ariaLabel=(fixed?'Terkunci ':'Seret ')+name
+    handle.ondragstart=e=>{drag=pos;e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move'}
+    handle.ondragend=()=>{clear();drag=null}
+    handle.onpointerdown=e=>{
+      if(e.pointerType==='mouse'||fixed)return
+      handle.setPointerCapture(e.pointerId)
+      drag=pos
+    }
+    handle.onpointermove=e=>{
+      if(!handle.hasPointerCapture(e.pointerId)||drag!==pos)return
+      const bounds=panel.getBoundingClientRect()
+      if(e.clientY<bounds.top+30)panel.scrollTop-=12
+      if(e.clientY>bounds.bottom-30)panel.scrollTop+=12
+      clear()
+      const node=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-destination]')
+      if(node&&panel.contains(node)){
+        highlight=node;node.dataset.drop=result(pos,node.destination)?'yes':'no'
+      }
+    }
+    handle.onpointerup=()=>{if(drag===pos&&highlight)drop(highlight.destination);else if(drag===pos)drag=null}
+    handle.onpointercancel=e=>{if(e.pointerType!=='mouse'){clear();drag=null}}
+    line.append(handle,el('span',name,'flex:1;overflow-wrap:anywhere;font-size:13px'))
+    if(!fixed){
+      for(const delta of [-1,1]){
+        const to={zone,index:index+delta}
+        const btn=button(delta<0?'↑':'↓',()=>{drag=pos;drop(to)})
+        btn.ariaLabel=(delta<0?'Naikkan ':'Turunkan ')+name
+        btn.disabled=to.index>=(section?current.sections:current.items[zone]).length||!result(pos,to)
+        line.append(btn)
+      }
+    }
+    panel.append(line)
+    if(!section&&!fixed){
+      const choices=current.sections.filter(s=>s!==zone&&result(pos,{zone:s,index:current.items[s].length}))
+      if(choices.length){
+        const select=el('select','','margin:0 0 5px 20px;background:#20222a;color:white;max-width:85%;padding:6px;border:1px solid #50535c;border-radius:6px')
+        select.ariaLabel='Pindahkan '+name
+        select.add(new Option('Pindah ke…',''))
+        for(const s of choices)select.add(new Option(defs.get(s).label||s,s))
+        select.onchange=()=>{if(select.value){drag=pos;drop({zone:select.value,index:current.items[select.value].length})}}
+        panel.append(select)
+      }
+    }
+  }
+  current.sections.forEach((s,i)=>{
+    row(null,i,s)
+    current.items[s].forEach((id,j)=>row(s,j,id))
+    if(defs.get(s).sortable){
+      const end=el('div','＋ Letakkan di akhir','padding:8px;margin:6px 0 12px 14px;border:1px dashed #646977;border-radius:6px;color:#ccd2df;font-size:12px')
+      target(end,{zone:s,index:current.items[s].length});panel.append(end)
+    }
+  })
+  const reset=button('Pulihkan susunan awal',()=>update(defaultLayout(config),0))
+  reset.disabled=JSON.stringify(current)===JSON.stringify(defaultLayout(config))
+  panel.append(reset)
+  return panel
+}
+
 // Only expose existing string leaves explicitly selected by the site schema.
 export function visualLeaves(patterns,row){
   const leaves=new Map()
@@ -69,12 +178,37 @@ export function visualEditor(state,api){
   const label=info.textContent
   let dialog,frame,status,mode,sent=false,timer,save,listener,ready=false
   const past=[],future=[]
+  const config=state.rawSchema?.layout
+  let registered=false,layoutIssue='',panelScroll=0
+  if(config?.enabled===true){
+    try{
+      defaultLayout(config)
+      if(!websiteURL(ws,config.route||''))throw Error('Rute layout tidak valid.')
+      if(state.schema.collections.some(c=>c.file===layoutFile))throw Error('data/layout.json sudah digunakan koleksi lain.')
+      registered=true
+    }catch(error){layoutIssue=error.message}
+  }
+  function onLayoutRoute(){
+    if(!registered)return false
+    try{
+      const dest=websiteURL(ws,config.route||'')
+      return dest?.pathname===url.pathname&&dest.search===url.search
+    }catch{return false}
+  }
   let page,loading,scroll=0,focusItem,width='100%'
   async function load(){
     const map=state.pageDraft||new Map()
     const rows=list?state.listData:[state.dirty?api.read():state.singleData]
     map.set(col.key,{col,rows:structuredClone(rows),changed:!!(map.get(col.key)?.changed||state.dirty&&(!map.has(col.key)||JSON.stringify(map.get(col.key).rows)!==JSON.stringify(rows)))})
     const cms=state.cms
+    if(registered&&!map.has(LAYOUT)){
+      try{
+        const saved=await cms.getJSON(layoutFile)
+        if(saved===null&&cms.shaCache?.has(layoutFile))throw Error('Isi layout kosong.')
+        const order=saved===null?defaultLayout(config):validateLayout(config,saved)
+        map.set(LAYOUT,{col:{key:LAYOUT,label:'Layout',file:layoutFile,fields:[],type:'single'},rows:[order],changed:false})
+      }catch(err){layoutIssue='Layout dinonaktifkan. '+err.message}
+    }
     await Promise.all(state.schema.collections.map(async c=>{
       if(map.has(c.key))return
       const raw=c.markdown?await cms.getText(c.file):await cms.getJSON(c.file)
@@ -119,6 +253,7 @@ export function visualEditor(state,api){
   function move(from,to){
     if(!page||!from.length)return
     const record=from.pop(),entry=page.get(record.key)
+    if(record.key===LAYOUT&&!onLayoutRoute()){url=websiteURL(ws,config.route||'');mode='layout';scroll=0}
     to.push(snapshot(entry))
     Object.assign(entry,{rows:record.rows,changed:record.changed})
     sync();open(mode)
@@ -217,6 +352,17 @@ export function visualEditor(state,api){
     const edit=button('Visual',()=>open('edit')),preview=button('Preview',()=>open('preview'))
     ;(mode==='edit'?edit:preview).className='btn btn-primary btn-sm'
     top.append(button('← Form',form),edit,preview)
+    const arrange=button('Layout',()=>open('layout'))
+    if(mode==='layout')arrange.className='btn btn-primary btn-sm'
+    if(registered&&!onLayoutRoute()){
+      const jump=button('Buka halaman layout',()=>navigate(websiteURL(ws,config.route||'').href))
+      if(websiteURL(ws,config.route||''))top.insertBefore(jump,preview)
+    }
+    if(onLayoutRoute()){
+      arrange.disabled=true
+      top.insertBefore(arrange,preview)
+      preview.textContent='Preview animasi'
+    }
     const address=el('input','','flex:1 1 160px;min-width:100px;max-width:100%;color:white;background:#25272a;padding:8px;border:1px solid #555;border-radius:8px')
     address.ariaLabel='Alamat halaman'
     address.value=url.pathname+url.search+url.hash
@@ -225,6 +371,7 @@ export function visualEditor(state,api){
       try{next=websiteURL(ws,value)}catch{}
       if(!next||next.origin!==url.origin){note('Gunakan alamat dari '+url.origin);return}
       next.searchParams.delete('gitara-mode')
+      if(mode==='layout')mode='edit'
       scroll=0;url=next
       lastPage={key:routeKey,href:url.href}
       open(mode)
@@ -237,7 +384,7 @@ export function visualEditor(state,api){
     for(const [label,value] of [['Otomatis','100%'],['HP','390px'],['Tablet','768px'],['Desktop','1440px']])size.add(new Option(label,value))
     size.value=width;size.onchange=()=>{frame.style.width=width=size.value}
     top.append(size)
-    if(mode==='edit'){
+    if(mode!=='preview'){
       top.append(button('↶',()=>move(past,future)),button('↷',()=>move(future,past)))
     }
     save=button('Simpan',async()=>{
@@ -251,7 +398,7 @@ export function visualEditor(state,api){
         note('Tersimpan')
       }catch(err){note(err.message);save.disabled=false}
     })
-    save.className='btn btn-primary btn-sm';save.disabled=!state.dirty;top.append(save)
+    save.className='btn btn-primary btn-sm';save.disabled=!state.dirty||mode==='layout';top.append(save)
     status=el('div','','font-size:13px;padding:6px 12px;color:#e2e4e5;overflow-wrap:anywhere')
     const view=el('div','','flex:1;min-height:0;overflow:auto;display:flex')
     frame=el('iframe','','width:100%;max-width:none;height:100%;margin:auto;flex:none;border:0;background:white')
@@ -259,6 +406,20 @@ export function visualEditor(state,api){
     frame.title='Website · '+col.label
     frame.sandbox='allow-scripts allow-same-origin'
     frame.referrerPolicy='no-referrer'
+    const stage=el('div','','display:flex;min-height:0;flex:1')
+    stage.className='gitara-stage'
+    stage.append(view)
+    let verified=false
+    function showOrder(entry){
+      const panel=layoutPanel(config,entry.rows[0],(next,y)=>{
+        if(!verified||!ready||state.savingSingle)return
+        validateLayout(config,next)
+        past.push(snapshot(entry));if(past.length>60)past.shift()
+        future.length=0;entry.rows=[next];entry.changed=true;panelScroll=y
+        sync();open('layout')
+      },note)
+      stage.prepend(panel);panel.scrollTop=panelScroll
+    }
     const note=text=>{status.textContent='Halaman'+' · '+text}
     const send=data=>frame.contentWindow?.postMessage({gitara:2,...data},url.origin)
     const message=async e=>{
@@ -276,16 +437,35 @@ export function visualEditor(state,api){
         try{
           page=await (loading??=load())
           if(dest!==frame||!active())return
-          const models=[...page.values()].map(packet)
-          send({action:'start',...models.find(m=>m.key===col.key),models,mode,scroll,focusItem})
+          const models=[...page.values()].filter(entry=>entry.col.key!==LAYOUT).map(packet)
+          const entry=page.get(LAYOUT)
+          const support=onLayoutRoute()&&entry&&Array.isArray(e.data.capabilities)&&e.data.capabilities.includes('layout')
+          const order=support?entry.rows[0]:null
+          if(onLayoutRoute()&&!support)arrange.title=layoutIssue||'Website belum memasang integrasi Layout.'
+          if(mode==='layout'&&!support){clearTimeout(timer);note(arrange.title||'Layout tidak tersedia di rute ini.');return}
+          send({action:'start',...models.find(m=>m.key===col.key),models,mode,scroll,focusItem,layout:order?{config,order}:null})
           focusItem=null
         }catch(err){loading=null;sent=false;note('Gagal memuat halaman · '+err.message)}
+        return
+      }
+      if(action==='layoutError'){
+        clearTimeout(timer);note('Gagal memuat susunan · '+String(e.data.message))
+        if(page?.get(LAYOUT)?.changed)page.get(LAYOUT).col.checkedOrder=null
+        save.disabled=true;return
+      }
+      if(action==='layoutReady'&&sent&&onLayoutRoute()&&page?.has(LAYOUT)&&!verified){
+        verified=true;arrange.disabled=false
+        page.get(LAYOUT).col.checkedOrder=JSON.stringify(page.get(LAYOUT).rows[0])
+        if(mode==='layout')showOrder(page.get(LAYOUT))
+        save.disabled=!state.dirty
         return
       }
       if(action==='save'&&ready&&mode==='edit'){save.click();return}
       if(action==='scroll'&&Number.isFinite(value)){scroll=value;return}
       if(action==='count'&&sent){
         ready=true;clearTimeout(timer)
+        if(mode==='layout'){note('Seret di panel susunan · '+(state.dirty?'Draf belum disimpan':'Posisi awal'));return}
+        if(layoutIssue){note(layoutIssue);return}
         note(count?info.textContent+' · '+count+' bidang · '+(state.dirty?'Draf belum disimpan':'Klik teks untuk mengedit'):'Tidak ada penanda Gitara di halaman ini.')
         return
       }
@@ -299,7 +479,7 @@ export function visualEditor(state,api){
       timer=setTimeout(()=>{if(!ready){info.textContent=label+' · Visual belum terhubung';note('Bridge belum terhubung. Periksa URL website atau kembali ke Form.')}},5500)
     }
     note('Memuat '+url.host+'…')
-    const target=new URL(url);target.searchParams.set('gitara-mode',mode);frame.src=target.href;view.append(frame);layout.append(top,status,view);dialog.append(layout)
+    const target=new URL(url);target.searchParams.set('gitara-mode',mode);frame.src=target.href;view.append(frame);layout.append(top,status,stage);dialog.append(layout)
     document.body.append(dialog);dialog.showModal()
   }
   try{

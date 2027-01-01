@@ -88,6 +88,8 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
   const origin=new URL(studio).origin
   const send=(action,detail={})=>parent.postMessage({gitara:2,action,...detail},origin)
   const all=(selector,root=document)=>Array.from(root.querySelectorAll(selector))
+  const supportsLayout=()=>typeof adapter.layout==='function'||!!document.querySelector('[data-gitara-layout]')
+  const announce=()=>send('ready',{bridgeVersion:2,capabilities:['inline','image','list','reorder',...(supportsLayout()?['layout']:[])]})
   let models,editing=false,bindings=new Map(),cards=new Map(),started=false
   let layer,menu,changeTimer,observer,drag
   const style=document.createElement('style')
@@ -331,7 +333,7 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
   }
   addEventListener('message',async e=>{
     if(e.source!==parent||e.origin!==origin||e.data?.gitara!==2)return
-    if(e.data.action==='hello'){send('ready',{bridgeVersion:2,capabilities:['inline','image','list','reorder']});return}
+    if(e.data.action==='hello'){announce();return}
     if(e.data.action!=='start'||models)return
     models=e.data.models||[e.data]
     editing=e.data.mode==='edit'
@@ -356,7 +358,27 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
       }
     },true)
     if(editing)activate()
-    for(const model of models)adapter.render?.(model)
+    if(e.data.mode==='layout'){
+      const freeze=document.createElement('style')
+      freeze.textContent='*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}[data-gitara-section],[data-reveal]{opacity:1!important;visibility:visible!important;transform:none!important}'
+      document.head.append(freeze)
+      document.addEventListener('click',ev=>{ev.preventDefault();ev.stopImmediatePropagation()},true)
+      document.addEventListener('submit',ev=>ev.preventDefault(),true)
+    }
+    try{
+      for(const model of models)await adapter.render?.(model)
+      if(e.data.layout){
+        const {config,order}=e.data.layout
+        validateLayout(config,order)
+        if(adapter.layout)await adapter.layout(order,{mode:e.data.mode,config})
+        else{
+          const roots=document.querySelectorAll('[data-gitara-layout]')
+          if(roots.length!==1)throw Error('Diperlukan tepat satu wadah layout.')
+          applyLayout(roots[0],config,order)
+        }
+        send('layoutReady')
+      }
+    }catch(error){send('layoutError',{message:error.message});return}
     scan()
     observer=new MutationObserver(records=>{
       if(records.every(r=>layer?.contains(r.target)||bindings.has(r.target)))return
@@ -365,5 +387,118 @@ export function enableGitaraVisual(studio='https://gitaracms.github.io', adapter
     observer.observe(document.body,{subtree:true,childList:true})
     setTimeout(scan,800)
   })
-  send('ready',{bridgeVersion:2,capabilities:['inline','image','list','reorder']})
+  announce()
+}
+// Layout v1. The schema owns permissions. The saved file contains ordered IDs only.
+const safeId=id=>typeof id==='string'&&/^[a-zA-Z][\w-]*$/.test(id)&&!['constructor','prototype','__proto__'].includes(id)
+function layoutRules(config){
+  if(config?.enabled!==true||!Array.isArray(config.sections)||!config.sections.length)throw Error('Layout belum dikonfigurasi.')
+  const sections=new Map(),items=new Map()
+  for(const s of config.sections){
+    if(!safeId(s?.id)||sections.has(s.id)||!Array.isArray(s.items??[])||(s.zone!=null&&!safeId(s.zone)))throw Error('ID section tidak valid atau duplikat.')
+    sections.set(s.id,s)
+    for(const item of s.items??[]){
+      if(!safeId(item?.id)||items.has(item.id))throw Error('ID komponen tidak valid atau duplikat.')
+      items.set(item.id,{item,origin:s})
+    }
+  }
+  for(const {item} of items.values()){
+    if(item.targets!==undefined&&(!Array.isArray(item.targets)||item.targets.some(id=>!sections.has(id))))
+      throw Error('Section tujuan tidak terdaftar.')
+  }
+  return {sections,items}
+}
+export function defaultLayout(config){
+  const {sections}=layoutRules(config)
+  return {sections:[...sections.keys()],items:Object.fromEntries([...sections].map(([id,s])=>[id,(s.items??[]).map(x=>x.id)]))}
+}
+export function validateLayout(config,layout){
+  const {sections,items}=layoutRules(config)
+  const fail=()=>{throw Error('Susunan tidak sesuai skema. Periksa ID, posisi terkunci, dan grup tujuan.')}
+  if(!Array.isArray(layout?.sections)||layout.sections.length!==sections.size||new Set(layout.sections).size!==sections.size||
+    !layout.items||Array.isArray(layout.items)||Object.keys(layout.items).length!==sections.size)fail()
+  const seen=new Set()
+  layout.sections.forEach((id,i)=>{
+    const s=sections.get(id),slot=config.sections[i]
+    if(!s||!Object.hasOwn(layout.items,id)||!Array.isArray(layout.items[id]))fail()
+    if(slot!==s&&(slot.movable!==true||slot.locked||slot.zone!==s.zone))fail()
+    const list=layout.items[id]
+    if(s.sortable!==true&&list.length!==(s.items??[]).length)fail()
+    for(const [j,x] of (s.items??[]).entries())if((s.sortable!==true||x.locked)&&list[j]!==x.id)fail()
+    for(const key of list){
+      const record=items.get(key)
+      if(!record||seen.has(key))fail()
+      seen.add(key)
+      const {origin,item}=record
+      if(origin!==s&&(origin.sortable!==true||s.sortable!==true||!safeId(origin.group)||origin.group!==s.group||
+        !Array.isArray(item.targets)||!item.targets.includes(id)||!['inherit','preserve'].includes(item.animation)))fail()
+    }
+  })
+  if(seen.size!==items.size)fail()
+  return layout
+}
+export function resolveLayout(config,saved){
+  const fallback=defaultLayout(config)
+  try{return validateLayout(config,saved)}catch{return fallback}
+}
+export function moveLayout(config,current,from,to){
+  validateLayout(config,current)
+  const next=structuredClone(current)
+  const list=zone=>zone===null?next.sections:Object.hasOwn(next.items,zone)?next.items[zone]:null
+  const a=list(from.zone),b=list(to.zone)
+  if(!a||!b||(from.zone===null)!==(to.zone===null)||!Number.isInteger(from.index)||from.index<0||from.index>=a.length||
+    !Number.isInteger(to.index)||to.index<0||to.index>b.length)throw Error('Tujuan tidak valid.')
+  const [id]=a.splice(from.index,1)
+  b.splice(to.index,0,id)
+  return validateLayout(config,next)
+}
+
+// Apply before initializing scroll effects. Never clone a component or split a wrapper.
+export function applyLayout(root,config,saved){
+  const layout=validateLayout(config,saved)
+  const {sections,items}=layoutRules(config)
+  const nodes=new Map(),zones=new Map(),cards=new Map()
+  const invalid=()=>{throw Error('Komponen layout hilang, duplikat, atau berada di luar wadahnya.')}
+  for(const el of root.children){
+    const id=el.dataset.gitaraSection
+    if(!sections.has(id)||nodes.has(id))invalid()
+    nodes.set(id,el)
+    if(el.querySelector('[data-gitara-section]'))invalid()
+    const zone=el.querySelector('[data-gitara-zone]')
+    if(!zone){if(sections.get(id).items?.length||sections.get(id).sortable)invalid();continue}
+    if(el.querySelectorAll('[data-gitara-zone]').length!==1)invalid()
+    zones.set(id,zone)
+    for(const child of zone.children){
+      const key=child.dataset.gitaraBlock
+      if(!items.has(key)||cards.has(key))invalid()
+      cards.set(key,child)
+    }
+  }
+  if(nodes.size!==sections.size||cards.size!==items.size)invalid()
+  for(const [id,el] of cards){
+    const {item,origin}=items.get(id)
+    if(!zones.has(origin.id))invalid()
+    const target=layout.sections.find(s=>layout.items[s].includes(id))
+    if(!zones.has(target))invalid()
+    el.dataset.gitaraAnimationOwner=item.animation==='inherit'?target:origin.id
+  }
+  const order=(host,ids,map)=>ids.forEach((id,i)=>{
+    const el=map.get(id)
+    if(el!==host.children[i])host.insertBefore(el,host.children[i]??null)
+  })
+  order(root,layout.sections,nodes)
+  for(const [id,zone] of zones)order(zone,layout.items[id],cards)
+  root.dispatchEvent(new CustomEvent('gitara:layout',{detail:layout,bubbles:true}))
+  return layout
+}
+
+// Call before initializing animations on a public vanilla page.
+export async function mountGitaraLayout(root,config,file='./data/layout.json'){
+  if(config?.enabled!==true)return null
+  let saved
+  try{
+    const response=await fetch(file,{cache:'no-cache'})
+    if(response.ok)saved=await response.json()
+  }catch{/* Offline and first deployment both use the developer's order. */}
+  return applyLayout(root,config,resolveLayout(config,saved))
 }
